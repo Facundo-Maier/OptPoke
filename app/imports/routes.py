@@ -3,7 +3,7 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
 
-from ..austin_import import build_austin_plan, apply_austin_plan
+from .austin import build_austin_plan, apply_austin_plan
 
 router = APIRouter()
 
