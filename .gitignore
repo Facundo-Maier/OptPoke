@@ -16,7 +16,7 @@ node_modules/
 .DS_Store
 
 # Persistent media cache (normally under ~/.optpoke/)
-sprites/
+/sprites/
 .optpoke/
 
 # Imports, exports and build artifacts
