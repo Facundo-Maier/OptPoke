@@ -51,6 +51,7 @@ app/
     repository.py                 # Persistencia de juegos y partidas
   hunts/
     routes.py                     # API de cacerías y fases
+    service.py                    # Operaciones transaccionales de cacerías
     probability.py                # Cálculos de probabilidad
     repository.py                 # Persistencia de cacerías
   imports/

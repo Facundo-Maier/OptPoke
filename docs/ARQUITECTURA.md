@@ -12,11 +12,13 @@ No hay cuentas ni sincronización con servicios externos. La base SQLite y la ca
 
 | Ruta | Responsabilidad |
 | --- | --- |
-| `app/main.py` | Crea la aplicación FastAPI; contiene rutas, validaciones y operaciones de Pokédex, Bank, cacerías, juegos, importación y respaldos. |
+| `app/main.py` | Crea la aplicación FastAPI y registra las rutas de cacerías; todavía contiene rutas, validaciones y operaciones de Pokédex, Bank, juegos, importación y respaldos. |
+| `app/hunts/routes.py`, `service.py`, `repository.py`, `probability.py` | API de cacerías, operaciones transaccionales, consultas SQLite y probabilidad acumulada. |
+| `app/math_utils.py` | Importación de compatibilidad para el cálculo de probabilidad trasladado a cacerías. |
 | `app/storage/connection.py`, `schema.py`, `migrations.py`, `catalog_seed.py` | Conexión y transacciones SQLite; esquema inicial; migraciones aditivas; catálogo, juegos y bloqueos iniciales. |
 | `app/db.py` | Importaciones de compatibilidad para el código y las pruebas que todavía usan el módulo original. |
 | `app/austin_import.py`, `app/importers.py`, `app/xlsx.py`, `app/cli.py` | Vista previa y aplicación de importaciones AustinJohn, importaciones originales, lectura XLSX sin ejecutar fórmulas y CLI. |
-| `app/bank_links.py`, `app/math_utils.py` | Normalización de vínculos Bank y probabilidad acumulada de intentos independientes. |
+| `app/bank_links.py` | Normalización de vínculos Bank. |
 | `app/sprite_cache.py` | Validación de fuentes, descarga bajo demanda, caché y modo sin conexión. |
 | `static/index.html`, `static/app.js`, `static/dex-list.js`, `static/sprites.js`, `static/styles.css` | Interfaz servida directamente; navegación, pantallas, lista Pokédex, resolución de sprites y estilos. |
 | `data/` | Catálogo factual y bloqueos shiny iniciales; no contiene el progreso del usuario. |
