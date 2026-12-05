@@ -17,11 +17,8 @@ from .db import GAMES, ROOT, connect, initialize, seed_locked_shinies
 from .games.order import GAME_ORDER
 from .games.routes import router as games_router
 from .hunts.routes import router as hunts_router
+from .sprites.routes import router as sprites_router
 from .austin_import import build_austin_plan, apply_austin_plan
-from .sprite_cache import (
-    cached_image, cached_variety, cache_status, InvalidSpriteSource,
-    MissingRemoteSprite, RemoteSpriteUnavailable,
-)
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -33,6 +30,7 @@ app = FastAPI(title="Opt. Poke", version="0.1.99", description="Living Shiny Dex
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 app.include_router(hunts_router)
 app.include_router(games_router)
+app.include_router(sprites_router)
 
 
 @app.get("/api/runtime")
@@ -47,37 +45,6 @@ def home():
 
 def rows(result):
     return [dict(row) for row in result]
-
-
-@app.get("/api/sprites/image", include_in_schema=False)
-def sprite_image(url: str):
-    try:
-        data, media_type = cached_image(url)
-        return Response(data, media_type=media_type,
-                        headers={"Cache-Control": "private, max-age=2592000"})
-    except InvalidSpriteSource as exc:
-        raise HTTPException(400, str(exc)) from exc
-    except MissingRemoteSprite as exc:
-        raise HTTPException(404, "Esta imagen no existe en la fuente") from exc
-    except RemoteSpriteUnavailable as exc:
-        raise HTTPException(503, str(exc)) from exc
-
-
-@app.get("/api/sprites/variety/{key}", include_in_schema=False)
-def sprite_variety(key: str):
-    try:
-        return cached_variety(key)
-    except InvalidSpriteSource as exc:
-        raise HTTPException(400, str(exc)) from exc
-    except MissingRemoteSprite as exc:
-        raise HTTPException(404, "Variedad no encontrada") from exc
-    except RemoteSpriteUnavailable as exc:
-        raise HTTPException(503, str(exc)) from exc
-
-
-@app.get("/api/sprites/cache-status")
-def sprite_cache_status():
-    return cache_status()
 
 
 @app.get("/api/overview")

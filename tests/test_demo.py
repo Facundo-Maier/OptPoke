@@ -37,3 +37,7 @@ def test_private_files_guard():
     private = ['backups/personal.json', 'progress.xlsx', '.env.production', 'x.db-wal', 'docs/progress.png']
     assert violations(private) == private
     assert violations(['data/catalog.json', 'app/demo.py', 'LICENSE']) == []
+    assert violations(['app/sprites/cache.py', 'app/sprites/routes.py']) == []
+    assert violations(['sprites/personal.png', 'app/sprites/cache/personal.json',
+                       'app/sprites/example.png']) == [
+        'sprites/personal.png', 'app/sprites/cache/personal.json', 'app/sprites/example.png']
