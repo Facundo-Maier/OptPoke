@@ -12,9 +12,10 @@ No hay cuentas ni sincronización con servicios externos. La base SQLite y la ca
 
 | Ruta | Responsabilidad |
 | --- | --- |
-| `app/main.py` | Crea la aplicación FastAPI y registra las rutas de cacerías; todavía contiene rutas, validaciones y operaciones de Pokédex, Bank, juegos, importación y respaldos. |
+| `app/main.py` | Crea la aplicación FastAPI y registra las rutas de cacerías y juegos; todavía contiene rutas, validaciones y operaciones de Pokédex, Bank, importación y respaldos. |
 | `app/hunts/routes.py`, `service.py`, `repository.py`, `probability.py` | API de cacerías, operaciones transaccionales, consultas SQLite y probabilidad acumulada. |
 | `app/math_utils.py` | Importación de compatibilidad para el cálculo de probabilidad trasladado a cacerías. |
+| `app/games/routes.py`, `service.py`, `repository.py`, `order.py` | API de juegos y partidas, operaciones transaccionales, persistencia y orden del catálogo compartido con Bank. |
 | `app/storage/connection.py`, `schema.py`, `migrations.py`, `catalog_seed.py` | Conexión y transacciones SQLite; esquema inicial; migraciones aditivas; catálogo, juegos y bloqueos iniciales. |
 | `app/db.py` | Importaciones de compatibilidad para el código y las pruebas que todavía usan el módulo original. |
 | `app/austin_import.py`, `app/importers.py`, `app/xlsx.py`, `app/cli.py` | Vista previa y aplicación de importaciones AustinJohn, importaciones originales, lectura XLSX sin ejecutar fórmulas y CLI. |
@@ -30,4 +31,4 @@ No hay cuentas ni sincronización con servicios externos. La base SQLite y la ca
 
 ## Límites estructurales actuales
 
-`app/main.py` concentra rutas, reglas y SQL; `static/app.js` concentra la mayoría de las pantallas; `static/styles.css` reúne estilos base y ajustes posteriores. Los demás módulos aún importan `app/db.py` mientras se trasladan por etapas a las responsabilidades definidas. Este documento registra el estado presente.
+`app/main.py` todavía concentra rutas, reglas y SQL de Pokédex, Bank, importación y respaldos; `static/app.js` concentra la mayoría de las pantallas; `static/styles.css` reúne estilos base y ajustes posteriores. Algunos módulos aún importan `app/db.py` mientras se trasladan por etapas a las responsabilidades definidas. Este documento registra el estado presente.
