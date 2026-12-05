@@ -2,7 +2,7 @@
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
 
-from ..sprite_cache import (
+from .cache import (
     cached_image, cached_variety, cache_status, InvalidSpriteSource,
     MissingRemoteSprite, RemoteSpriteUnavailable,
 )

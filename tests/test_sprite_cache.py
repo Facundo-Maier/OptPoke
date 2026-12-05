@@ -4,9 +4,14 @@ import json
 import pytest
 
 from app import sprite_cache
+from app.sprites import cache as canonical_cache
 
 URL = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/25.png'
 PNG = b'\x89PNG\r\n\x1a\n' + b'pretend-small-image'
+
+
+def test_old_sprite_import_uses_the_same_cache_module():
+    assert sprite_cache is canonical_cache
 
 
 def test_sprite_cached_on_disk_and_reused_across_calls(client, monkeypatch):
