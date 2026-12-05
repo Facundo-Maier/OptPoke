@@ -14,6 +14,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .db import GAMES, ROOT, connect, initialize, seed_locked_shinies
+from .games.order import GAME_ORDER
+from .games.routes import router as games_router
 from .hunts.routes import router as hunts_router
 from .austin_import import build_austin_plan, apply_austin_plan
 from .sprite_cache import (
@@ -30,6 +32,7 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="Opt. Poke", version="0.1.99", description="Living Shiny Dex personal", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 app.include_router(hunts_router)
+app.include_router(games_router)
 
 
 @app.get("/api/runtime")
@@ -442,116 +445,6 @@ def update_bank_game(name: str, patch: BankGamePatch):
         return dict(db.execute("SELECT * FROM bank_game_status WHERE game=?", (name,)).fetchone())
 
 
-
-# Catalog order is grouped by generation (I–IX), not alphabetically.
-GAME_ORDER = {game: position for position, game in enumerate(GAMES)}
-
-
-@app.get("/api/games")
-def list_games():
-    with connect() as db:
-        games = rows(db.execute("SELECT * FROM games ORDER BY name"))
-    return sorted(games, key=lambda item: (GAME_ORDER.get(item["name"], len(GAMES)), item["name"]))
-
-
-class GamePatch(BaseModel):
-    available: bool | None = None
-    shiny_charm: bool | None = None
-
-
-@app.patch("/api/games/{name}")
-def update_game(name: str, patch: GamePatch):
-    values = patch.model_dump(exclude_unset=True)
-    if any(v is None for v in values.values()): raise HTTPException(422, "Valor nulo no permitido")
-    with connect() as db:
-        if not db.execute("SELECT 1 FROM games WHERE name=?", (name,)).fetchone():
-            raise HTTPException(404, "Juego no encontrado")
-        if values:
-            db.execute("UPDATE games SET " + ", ".join(f"{k}=?" for k in values) + " WHERE name=?",
-                       [*[int(v) for v in values.values()], name])
-        return dict(db.execute("SELECT * FROM games WHERE name=?", (name,)).fetchone())
-
-
-
-@app.get("/api/game-saves")
-def list_game_saves(available_only: bool = False):
-    with connect() as db:
-        query = """SELECT sv.id,sv.game,sv.name,sv.shiny_charm,
-                    g.available AS game_available
-                    FROM game_saves sv JOIN games g ON g.name=sv.game"""
-        if available_only:
-            query += " WHERE g.available=1"
-        saves = rows(db.execute(query))
-    return {"items": sorted(saves, key=lambda item: (
-        GAME_ORDER.get(item["game"], len(GAMES)), item["game"],
-        item["name"].casefold(), item["id"]))}
-
-
-class GameSaveNew(BaseModel):
-    game: str = Field(min_length=1, max_length=100)
-    name: str = Field(min_length=1, max_length=80)
-    shiny_charm: bool = False
-
-
-class GameSavePatch(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=80)
-    shiny_charm: bool | None = None
-
-
-@app.post("/api/game-saves", status_code=201)
-def create_game_save(data: GameSaveNew):
-    name = data.name.strip()
-    if not name:
-        raise HTTPException(422, "La partida necesita un nombre")
-    with connect() as db:
-        game = db.execute("SELECT available FROM games WHERE name=?", (data.game,)).fetchone()
-        if not game:
-            raise HTTPException(422, "Juego fuera del catálogo")
-        if not game["available"]:
-            raise HTTPException(422, "Primero marcá el juego como disponible")
-        try:
-            cur = db.execute(
-                "INSERT INTO game_saves(game,name,shiny_charm) VALUES(?,?,?)",
-                (data.game, name, int(data.shiny_charm)))
-        except sqlite3.IntegrityError as exc:
-            raise HTTPException(409, "Ya existe una partida con ese nombre para el juego") from exc
-        return dict(db.execute("SELECT * FROM game_saves WHERE id=?", (cur.lastrowid,)).fetchone())
-
-
-@app.patch("/api/game-saves/{save_id}")
-def update_game_save(save_id: int, patch: GameSavePatch):
-    values = patch.model_dump(exclude_unset=True)
-    if any(value is None for value in values.values()):
-        raise HTTPException(422, "Usá un valor no nulo")
-    if "name" in values:
-        values["name"] = values["name"].strip()
-        if not values["name"]:
-            raise HTTPException(422, "La partida necesita un nombre")
-    if "shiny_charm" in values:
-        values["shiny_charm"] = int(values["shiny_charm"])
-    with connect() as db:
-        if not db.execute("SELECT 1 FROM game_saves WHERE id=?", (save_id,)).fetchone():
-            raise HTTPException(404, "Partida no encontrada")
-        if values:
-            try:
-                db.execute("UPDATE game_saves SET " +
-                           ", ".join(f"{col}=?" for col in values) + " WHERE id=?",
-                           [*values.values(), save_id])
-            except sqlite3.IntegrityError as exc:
-                raise HTTPException(409, "Ya existe una partida con ese nombre") from exc
-        return dict(db.execute("SELECT * FROM game_saves WHERE id=?", (save_id,)).fetchone())
-
-
-@app.delete("/api/game-saves/{save_id}", status_code=204)
-def delete_game_save(save_id: int):
-    with connect() as db:
-        if not db.execute("SELECT 1 FROM game_saves WHERE id=?", (save_id,)).fetchone():
-            raise HTTPException(404, "Partida no encontrada")
-        linked = db.execute("SELECT COUNT(*) FROM bank_tasks WHERE save_id=?", (save_id,)).fetchone()[0]
-        if linked:
-            raise HTTPException(409, "Esta partida tiene tareas de Bank; reasignalas antes de eliminarla")
-        db.execute("DELETE FROM game_saves WHERE id=?", (save_id,))
-    return Response(status_code=204)
 
 
 @app.get("/api/backup")

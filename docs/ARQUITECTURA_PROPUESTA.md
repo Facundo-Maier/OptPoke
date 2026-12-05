@@ -47,7 +47,8 @@ app/
     repository.py                 # Consultas de tareas y créditos
   games/
     routes.py                     # API de juegos y partidas
-    saves_service.py              # Operaciones sobre partidas
+    service.py                    # Operaciones transaccionales sobre juegos y partidas
+    order.py                      # Orden de juegos compartido con Bank
     repository.py                 # Persistencia de juegos y partidas
   hunts/
     routes.py                     # API de cacerías y fases
