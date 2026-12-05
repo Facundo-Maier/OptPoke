@@ -83,12 +83,12 @@ def test_pumpkaboo_suffix_drift_does_not_corrupt_forms(local_data):
 
 
 def test_austin_api_requires_matching_preview_digest(client, monkeypatch):
-    from app import main
+    from app.imports import routes
     # Test HTTP behavior independently from workbook contents.
     def make_plan(content, mode, source=None):
         return {'digest':hashlib.sha256(content).hexdigest(),'mode':mode,
                 'counts':{'matched':2496,'changed':0},'changes':[],'warnings':[],'warnings_total':0}
-    monkeypatch.setattr(main,'build_austin_plan',make_plan)
+    monkeypatch.setattr(routes,'build_austin_plan',make_plan)
     response=client.post('/api/austin/preview',content=b'demo')
     assert response.status_code==200
     assert client.post('/api/austin/apply?digest=bad',content=b'demo').status_code==409

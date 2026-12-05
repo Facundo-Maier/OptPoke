@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -17,8 +17,8 @@ from .db import GAMES, ROOT, connect, initialize, seed_locked_shinies
 from .games.order import GAME_ORDER
 from .games.routes import router as games_router
 from .hunts.routes import router as hunts_router
+from .imports.routes import router as imports_router
 from .sprites.routes import router as sprites_router
-from .austin_import import build_austin_plan, apply_austin_plan
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -31,6 +31,7 @@ app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 app.include_router(hunts_router)
 app.include_router(games_router)
 app.include_router(sprites_router)
+app.include_router(imports_router)
 
 
 @app.get("/api/runtime")
@@ -172,36 +173,6 @@ def update_goal(goal_id: int, patch: GoalPatch):
                            (_bank_credit(db, data), task["id"]))
         _recalculate_goal_home(db, goal_id)
         return dict(db.execute("SELECT * FROM goals WHERE id=?", (goal_id,)).fetchone())
-
-
-@app.post("/api/austin/preview")
-async def preview_austin(request: Request, mode: Literal["merge", "replace"] = "merge",
-                         source: Literal["shiny", "normal"] | None = None):
-    if request.headers.get("content-length") and int(request.headers["content-length"]) > 12_000_000:
-        raise HTTPException(413, "El Excel supera los 12 MB")
-    payload = await request.body()
-    try:
-        plan = build_austin_plan(payload, mode, source)
-    except ValueError as exc:
-        raise HTTPException(422, str(exc)) from exc
-    return {"digest": plan["digest"], "mode": mode, "sheets": plan.get("sheets", []), "counts": plan["counts"],
-            "changes": plan["changes"][:30], "warnings": plan["warnings"],
-            "warnings_total": plan["warnings_total"]}
-
-
-@app.post("/api/austin/apply")
-async def apply_austin(request: Request, digest: str, mode: Literal["merge", "replace"] = "merge",
-                       source: Literal["shiny", "normal"] | None = None):
-    if request.headers.get("content-length") and int(request.headers["content-length"]) > 12_000_000:
-        raise HTTPException(413, "El Excel supera los 12 MB")
-    payload = await request.body()
-    try:
-        plan = build_austin_plan(payload, mode, source)
-    except ValueError as exc:
-        raise HTTPException(422, str(exc)) from exc
-    if digest != plan["digest"]:
-        raise HTTPException(409, "El archivo cambió desde la vista previa; volvé a revisarlo")
-    return apply_austin_plan(plan)
 
 
 @app.get("/api/bank/goal-options")
