@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import argparse
 from .db import initialize, database_path
-from .importers import import_bank, import_hunts
+from .imports.legacy import import_bank, import_hunts
 
 
 def main():
