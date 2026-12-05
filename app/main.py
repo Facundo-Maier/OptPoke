@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .db import GAMES, ROOT, connect, initialize, seed_locked_shinies
-from .math_utils import cumulative_probability
+from .hunts.routes import router as hunts_router
 from .austin_import import build_austin_plan, apply_austin_plan
 from .sprite_cache import (
     cached_image, cached_variety, cache_status, InvalidSpriteSource,
@@ -29,6 +29,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="Opt. Poke", version="0.1.99", description="Living Shiny Dex personal", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
+app.include_router(hunts_router)
 
 
 @app.get("/api/runtime")
@@ -440,87 +441,6 @@ def update_bank_game(name: str, patch: BankGamePatch):
                        [*[int(v) for v in provided.values()], name])
         return dict(db.execute("SELECT * FROM bank_game_status WHERE game=?", (name,)).fetchone())
 
-
-@app.get("/api/hunts")
-def list_hunts():
-    with connect() as db:
-        hunts = rows(db.execute("""SELECT h.*,(SELECT COUNT(*) FROM hunt_phases p WHERE p.hunt_id=h.id) AS recorded_phases
-                   FROM hunts h ORDER BY CASE h.status WHEN 'active' THEN 0 WHEN 'paused' THEN 1 ELSE 2 END,h.id DESC"""))
-    for h in hunts:
-        h["recorded_phases"] += h["unknown_phases"]
-        h["cumulative"] = cumulative_probability(h["probability"], h["attempts"])
-    return hunts
-
-
-class HuntNew(BaseModel):
-    pokemon: str = Field(min_length=1, max_length=100)
-    game: str = Field(default="", max_length=100)
-    method: str = Field(default="", max_length=100)
-    probability: float = Field(gt=0, le=1)
-    seconds_per_attempt: float | None = Field(default=None, gt=0)
-
-
-@app.post("/api/hunts", status_code=201)
-def create_hunt(data: HuntNew):
-    with connect() as db:
-        cur = db.execute("""INSERT INTO hunts(pokemon,game,method,probability,seconds_per_attempt,status)
-              VALUES(?,?,?,?,?,'active')""", (data.pokemon.strip(), data.game.strip(), data.method.strip(),
-                                             data.probability, data.seconds_per_attempt))
-        return dict(db.execute("SELECT * FROM hunts WHERE id=?", (cur.lastrowid,)).fetchone())
-
-
-class HuntPatch(BaseModel):
-    delta: int | None = Field(default=None, ge=-100000, le=100000)
-    attempts: int | None = Field(default=None, ge=0)
-    probability: float | None = Field(default=None, gt=0, le=1)
-    seconds_per_attempt: float | None = Field(default=None, gt=0)
-    status: Literal["active", "paused", "completed"] | None = None
-    shiny_found: bool | None = None
-
-
-@app.patch("/api/hunts/{hunt_id}")
-def update_hunt(hunt_id: int, patch: HuntPatch):
-    provided = patch.model_dump(exclude_unset=True)
-    with connect() as db:
-        old = db.execute("SELECT * FROM hunts WHERE id=?", (hunt_id,)).fetchone()
-        if not old: raise HTTPException(404, "Cacería no encontrada")
-        if any(v is None for v in provided.values()): raise HTTPException(422, "Valor nulo no permitido")
-        delta = provided.pop("delta", 0)
-        if "attempts" in provided and delta:
-            raise HTTPException(422, "Elegí delta o attempts, no ambos")
-        if delta: provided["attempts"] = old["attempts"] + delta
-        if provided.get("attempts", old["attempts"]) < 0:
-            raise HTTPException(422, "Los intentos no pueden ser negativos")
-        if "shiny_found" in provided: provided["shiny_found"] = int(provided["shiny_found"])
-        if provided:
-            db.execute("UPDATE hunts SET " + ", ".join(f"{col}=?" for col in provided) + " WHERE id=?",
-                       [*provided.values(), hunt_id])
-        updated = dict(db.execute("SELECT * FROM hunts WHERE id=?", (hunt_id,)).fetchone())
-    updated["cumulative"] = cumulative_probability(updated["probability"], updated["attempts"])
-    return updated
-
-
-class PhaseNew(BaseModel):
-    at_attempt: int = Field(ge=0)
-    note: str = Field(default="", max_length=200)
-
-
-@app.post("/api/hunts/{hunt_id}/phases", status_code=201)
-def add_phase(hunt_id: int, phase: PhaseNew):
-    with connect() as db:
-        hunt = db.execute("SELECT attempts FROM hunts WHERE id=?", (hunt_id,)).fetchone()
-        if not hunt: raise HTTPException(404, "Cacería no encontrada")
-        if phase.at_attempt > hunt["attempts"]:
-            raise HTTPException(422, "La fase no puede estar en el futuro")
-        cur = db.execute("INSERT INTO hunt_phases(hunt_id,at_attempt,note) VALUES(?,?,?)",
-                         (hunt_id, phase.at_attempt, phase.note))
-        return {"id": cur.lastrowid, **phase.model_dump()}
-
-
-@app.get("/api/hunts/{hunt_id}/phases")
-def list_phases(hunt_id: int):
-    with connect() as db:
-        return rows(db.execute("SELECT * FROM hunt_phases WHERE hunt_id=? ORDER BY at_attempt", (hunt_id,)))
 
 
 # Catalog order is grouped by generation (I–IX), not alphabetically.

@@ -1,0 +1,48 @@
+"""Consultas SQLite de cacerías y fases; reciben una transacción abierta."""
+from __future__ import annotations
+
+import sqlite3
+
+
+def list_hunts(db: sqlite3.Connection) -> list[dict]:
+    """Listar cacerías por estado e id, con la cantidad de fases registradas."""
+    return [dict(row) for row in db.execute(
+        """SELECT h.*,(SELECT COUNT(*) FROM hunt_phases p WHERE p.hunt_id=h.id) AS recorded_phases
+           FROM hunts h ORDER BY CASE h.status WHEN 'active' THEN 0 WHEN 'paused' THEN 1 ELSE 2 END,h.id DESC"""
+    )]
+
+
+def get_hunt(db: sqlite3.Connection, hunt_id: int) -> dict | None:
+    """Devolver la cacería solicitada o None si no existe."""
+    row = db.execute("SELECT * FROM hunts WHERE id=?", (hunt_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def create_hunt(db: sqlite3.Connection, pokemon: str, game: str, method: str,
+                probability: float, seconds_per_attempt: float | None) -> dict:
+    """Insertar una cacería activa y devolver la fila creada, sin hacer commit."""
+    cur = db.execute("""INSERT INTO hunts(pokemon,game,method,probability,seconds_per_attempt,status)
+          VALUES(?,?,?,?,?,'active')""", (pokemon, game, method, probability, seconds_per_attempt))
+    return dict(db.execute("SELECT * FROM hunts WHERE id=?", (cur.lastrowid,)).fetchone())
+
+
+def update_hunt(db: sqlite3.Connection, hunt_id: int, values: dict) -> dict:
+    """Modificar los campos validados y devolver la fila; no hace commit."""
+    if values:
+        db.execute("UPDATE hunts SET " + ", ".join(f"{col}=?" for col in values) + " WHERE id=?",
+                   [*values.values(), hunt_id])
+    return dict(db.execute("SELECT * FROM hunts WHERE id=?", (hunt_id,)).fetchone())
+
+
+def create_phase(db: sqlite3.Connection, hunt_id: int, at_attempt: int, note: str) -> int:
+    """Añadir una fase a la cacería y devolver su id, sin hacer commit."""
+    cur = db.execute("INSERT INTO hunt_phases(hunt_id,at_attempt,note) VALUES(?,?,?)",
+                     (hunt_id, at_attempt, note))
+    return cur.lastrowid
+
+
+def list_phases(db: sqlite3.Connection, hunt_id: int) -> list[dict]:
+    """Listar las fases de una cacería por intento, incluso si no existe."""
+    return [dict(row) for row in db.execute(
+        "SELECT * FROM hunt_phases WHERE hunt_id=? ORDER BY at_attempt", (hunt_id,)
+    )]
