@@ -1,20 +1,17 @@
 """Local JSON API + lightweight frontend. Run: uvicorn app.main:app --reload."""
 from __future__ import annotations
 
-import json
 import os
-import sqlite3
 from contextlib import asynccontextmanager
-from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .db import GAMES, ROOT, connect, initialize
-from .backups.json_backup import InvalidBackup, export_backup_data, restore_backup_data
+from .backups.routes import router as backups_router
 from .games.order import GAME_ORDER
 from .games.routes import router as games_router
 from .hunts.routes import router as hunts_router
@@ -33,6 +30,7 @@ app.include_router(hunts_router)
 app.include_router(games_router)
 app.include_router(sprites_router)
 app.include_router(imports_router)
+app.include_router(backups_router)
 
 
 @app.get("/api/runtime")
@@ -382,28 +380,3 @@ def update_bank_game(name: str, patch: BankGamePatch):
             db.execute("UPDATE bank_game_status SET " + ", ".join(f"{col}=?" for col in provided) + " WHERE game=?",
                        [*[int(v) for v in provided.values()], name])
         return dict(db.execute("SELECT * FROM bank_game_status WHERE game=?", (name,)).fetchone())
-
-
-
-
-@app.get("/api/backup")
-def export_backup():
-    return JSONResponse(export_backup_data(),
-                        headers={"Content-Disposition": 'attachment; filename="optpoke-backup.json"'})
-
-
-class BackupIn(BaseModel):
-    format: Literal["optpoke-backup"]
-    version: Literal[1]
-    data: dict[str, list[dict]]
-
-
-@app.post("/api/backup")
-def restore_backup(payload: BackupIn):
-    try:
-        return restore_backup_data(payload.data)
-    except InvalidBackup as exc:
-        raise HTTPException(422, str(exc)) from exc
-    except sqlite3.IntegrityError as exc:
-        raise HTTPException(422, f"Respaldo inconsistente: {exc}") from exc
-
