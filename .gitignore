@@ -3,7 +3,7 @@
 *.db-shm
 *.db-wal
 private_imports/
-backups/
+/backups/
 .env
 # Python
 __pycache__/
