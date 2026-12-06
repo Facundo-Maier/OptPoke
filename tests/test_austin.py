@@ -1,7 +1,29 @@
 """Regressions for interpreting AustinJohn LITE statuses and safe imports."""
 import hashlib
+import sqlite3
+import pytest
 from app.db import connect
 from app.austin_import import _status, _lookup_key, build_austin_plan, apply_austin_plan
+
+
+def test_old_austin_import_path_is_the_same_module():
+    from app import austin_import
+    from app.imports import austin
+    assert austin_import is austin
+
+
+def test_austin_apply_rolls_back_all_changes_on_failure(local_data):
+    with connect() as db:
+        goal_id = db.execute("SELECT id FROM goals WHERE form_key='bulbasaur' AND shiny=0").fetchone()[0]
+    plan = {"changes": [
+        {"goal_id": goal_id, "updates": {"in_home": 1}},
+        {"goal_id": goal_id, "updates": {"invalid_column": 1}},
+    ], "counts": {}, "warnings_total": 0}
+    with pytest.raises(sqlite3.OperationalError):
+        apply_austin_plan(plan)
+    with connect() as db:
+        row = db.execute("SELECT in_home,manual_home FROM goals WHERE id=?", (goal_id,)).fetchone()
+    assert tuple(row) == (0, 0)
 
 
 def test_not_means_no_ot_not_obtained(monkeypatch, local_data):
@@ -83,12 +105,12 @@ def test_pumpkaboo_suffix_drift_does_not_corrupt_forms(local_data):
 
 
 def test_austin_api_requires_matching_preview_digest(client, monkeypatch):
-    from app import main
+    from app.imports import routes
     # Test HTTP behavior independently from workbook contents.
     def make_plan(content, mode, source=None):
         return {'digest':hashlib.sha256(content).hexdigest(),'mode':mode,
                 'counts':{'matched':2496,'changed':0},'changes':[],'warnings':[],'warnings_total':0}
-    monkeypatch.setattr(main,'build_austin_plan',make_plan)
+    monkeypatch.setattr(routes,'build_austin_plan',make_plan)
     response=client.post('/api/austin/preview',content=b'demo')
     assert response.status_code==200
     assert client.post('/api/austin/apply?digest=bad',content=b'demo').status_code==409
