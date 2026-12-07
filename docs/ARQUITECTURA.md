@@ -12,13 +12,14 @@ No hay cuentas ni sincronización con servicios externos. La base SQLite y la ca
 
 | Ruta | Responsabilidad |
 | --- | --- |
-| `app/main.py` | Crea la aplicación FastAPI y registra las rutas de cacerías, juegos, sprites e importación; todavía contiene rutas, validaciones y operaciones de Pokédex, Bank y respaldos. |
+| `app/main.py` | Crea la aplicación FastAPI y registra las rutas por función; todavía contiene rutas, validaciones y operaciones de Pokédex y Bank. |
 | `app/hunts/routes.py`, `service.py`, `repository.py`, `probability.py` | API de cacerías, operaciones transaccionales, consultas SQLite y probabilidad acumulada. |
 | `app/math_utils.py` | Importación de compatibilidad para el cálculo de probabilidad trasladado a cacerías. |
 | `app/games/routes.py`, `service.py`, `repository.py`, `order.py` | API de juegos y partidas, operaciones transaccionales, persistencia y orden del catálogo compartido con Bank. |
 | `app/storage/connection.py`, `schema.py`, `migrations.py`, `catalog_seed.py` | Conexión y transacciones SQLite; esquema inicial; migraciones aditivas; catálogo, juegos y bloqueos iniciales. |
 | `app/db.py` | Importaciones de compatibilidad para el código y las pruebas que todavía usan el módulo original. |
 | `app/imports/routes.py`, `austin.py`, `legacy.py`, `xlsx_reader.py` | Vista previa y aplicación AustinJohn, importaciones iniciales de Bank/cacerías y lectura XLSX sin ejecutar fórmulas. |
+| `app/backups/routes.py`, `json_backup.py` | API de exportación/restauración JSON v1, validación de respaldos antiguos y reemplazo transaccional del progreso. |
 | `app/austin_import.py`, `app/importers.py`, `app/xlsx.py` | Alias de compatibilidad para las rutas de importación anteriores. |
 | `app/cli.py` | Punto de entrada de importaciones iniciales; carga los importadores históricos desde `app/imports/`. |
 | `app/bank_links.py` | Normalización de vínculos Bank. |
@@ -30,8 +31,8 @@ No hay cuentas ni sincronización con servicios externos. La base SQLite y la ca
 
 ## Persistencia y compatibilidad
 
-`app/storage/migrations.py` aplica migraciones aditivas al iniciar y conserva los datos de instalaciones anteriores. La exportación y restauración JSON se implementan en `app/main.py`; `app/imports/` separa la vista previa AustinJohn de la aplicación de cambios. Los aportes Bank → HOME se calculan al modificar tareas u objetivos vinculados; no se leen partidas ni Pokémon HOME. Las reglas visibles para el usuario se explican en el [manual](MANUAL_USUARIO.md).
+`app/storage/migrations.py` aplica migraciones aditivas al iniciar y conserva los datos de instalaciones anteriores. `app/backups/` exporta y restaura el progreso JSON; `app/imports/` separa la vista previa AustinJohn de la aplicación de cambios. Los aportes Bank → HOME se calculan al modificar tareas u objetivos vinculados; no se leen partidas ni Pokémon HOME. Las reglas visibles para el usuario se explican en el [manual](MANUAL_USUARIO.md).
 
 ## Límites estructurales actuales
 
-`app/main.py` todavía concentra rutas, reglas y SQL de Pokédex, Bank y respaldos; `static/app.js` concentra la mayoría de las pantallas; `static/styles.css` reúne estilos base y ajustes posteriores. Algunos módulos aún importan `app/db.py` mientras se trasladan por etapas a las responsabilidades definidas. Este documento registra el estado presente.
+`app/main.py` todavía concentra rutas, reglas y SQL de Pokédex y Bank; `static/app.js` concentra la mayoría de las pantallas; `static/styles.css` reúne estilos base y ajustes posteriores. Algunos módulos aún importan `app/db.py` mientras se trasladan por etapas a las responsabilidades definidas. Este documento registra el estado presente.
