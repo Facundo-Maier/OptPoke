@@ -12,9 +12,9 @@ No hay cuentas ni sincronización con servicios externos. La base SQLite y la ca
 
 | Ruta | Responsabilidad |
 | --- | --- |
-| `app/main.py` | Crea la aplicación FastAPI y registra las rutas por función; todavía contiene rutas, validaciones y operaciones de tareas Bank. |
+| `app/main.py` | Inicializa FastAPI y SQLite, registra rutas y sirve el HTML inicial. |
 | `app/dex/routes.py`, `service.py`, `repository.py` | API de objetivos y resumen, ediciones transaccionales de Pokédex y consultas SQLite. El resumen reúne también contadores Bank y cacerías. |
-| `app/bank/home_reconciliation.py` | Calcula y actualiza los créditos Bank → HOME y los objetivos afectados dentro de la transacción del llamador; las rutas Bank todavía están en `main.py`. |
+| `app/bank/routes.py`, `task_service.py`, `repository.py`, `link_validation.py`, `home_reconciliation.py` | API Bank, operaciones transaccionales, consultas SQLite, validación de vínculos y conciliación de créditos Bank → HOME. |
 | `app/hunts/routes.py`, `service.py`, `repository.py`, `probability.py` | API de cacerías, operaciones transaccionales, consultas SQLite y probabilidad acumulada. |
 | `app/math_utils.py` | Importación de compatibilidad para el cálculo de probabilidad trasladado a cacerías. |
 | `app/games/routes.py`, `service.py`, `repository.py`, `order.py` | API de juegos y partidas, operaciones transaccionales, persistencia y orden del catálogo compartido con Bank. |
@@ -24,7 +24,7 @@ No hay cuentas ni sincronización con servicios externos. La base SQLite y la ca
 | `app/backups/routes.py`, `json_backup.py` | API de exportación/restauración JSON v1, validación de respaldos antiguos y reemplazo transaccional del progreso. |
 | `app/austin_import.py`, `app/importers.py`, `app/xlsx.py` | Alias de compatibilidad para las rutas de importación anteriores. |
 | `app/cli.py` | Punto de entrada de importaciones iniciales; carga los importadores históricos desde `app/imports/`. |
-| `app/bank_links.py` | Normalización de vínculos Bank. |
+| `app/bank_links.py` | Alias de compatibilidad para la normalización de vínculos trasladada a Bank. |
 | `app/sprites/routes.py`, `cache.py` | API de imágenes y variedades; validación de fuentes, descarga bajo demanda, caché y modo sin conexión. |
 | `app/sprite_cache.py` | Alias de compatibilidad para el módulo de caché trasladado a `app/sprites/`. |
 | `static/index.html`, `static/app.js`, `static/dex-list.js`, `static/sprites.js`, `static/styles.css` | Interfaz servida directamente; navegación, pantallas, lista Pokédex, resolución de sprites y estilos. |
@@ -33,8 +33,8 @@ No hay cuentas ni sincronización con servicios externos. La base SQLite y la ca
 
 ## Persistencia y compatibilidad
 
-`app/storage/migrations.py` aplica migraciones aditivas al iniciar y conserva los datos de instalaciones anteriores. `app/backups/` exporta y restaura el progreso JSON; `app/imports/` separa la vista previa AustinJohn de la aplicación de cambios. Los aportes Bank → HOME se calculan al modificar tareas u objetivos vinculados; no se leen partidas ni Pokémon HOME. Las reglas visibles para el usuario se explican en el [manual](MANUAL_USUARIO.md).
+`app/storage/migrations.py` aplica migraciones aditivas al iniciar y conserva los datos de instalaciones anteriores. `app/backups/` exporta y restaura el progreso JSON; `app/imports/` separa la vista previa AustinJohn de la aplicación de cambios. Los aportes Bank → HOME se calculan al modificar tareas u objetivos vinculados; no se leen partidas ni Pokémon HOME. Un Excel aplicado fija la base HOME de cada fila reconocida, incluso si su valor visible no cambia; `imported_home_floor` registra las transferencias de la tarea ya absorbidas por esa importación. Nuevas transferencias aportan solo el excedente. Las reglas visibles para el usuario se explican en el [manual](MANUAL_USUARIO.md).
 
 ## Límites estructurales actuales
 
-`app/main.py` todavía concentra rutas, validaciones y SQL de tareas Bank; `static/app.js` concentra la mayoría de las pantallas; `static/styles.css` reúne estilos base y ajustes posteriores. Algunos módulos aún importan `app/db.py` mientras se trasladan por etapas a las responsabilidades definidas. El resumen de `app/dex/repository.py` consulta tablas de otras funciones y podrá delegarlas cuando se extraigan sus lecturas. Este documento registra el estado presente.
+`static/app.js` concentra la mayoría de las pantallas; `static/styles.css` reúne estilos base y ajustes posteriores. Algunos módulos aún importan `app/db.py` como alias de compatibilidad. El resumen de `app/dex/repository.py` consulta tablas de otras funciones y podrá delegarlas cuando se extraigan sus lecturas. Este documento registra el estado presente.
