@@ -11,6 +11,11 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .db import GAMES, ROOT, connect, initialize
+from .bank.home_reconciliation import (
+    bank_credit as _bank_credit,
+    recalculate_goal_home as _recalculate_goal_home,
+    update_bank_credit as _update_bank_credit,
+)
 from .backups.routes import router as backups_router
 from .games.order import GAME_ORDER
 from .games.routes import router as games_router
@@ -97,46 +102,6 @@ class GoalPatch(BaseModel):
     ot_exception: bool | None = None
     pending_evolution: bool | None = None
     own_ot_obtainability: Literal["unverified", "obtainable", "unobtainable"] | None = None
-
-
-def _recalculate_goal_home(db, goal_id: int):
-    """Manual baseline plus credited Bank transfers, with a target cap.
-
-    Linked Bank tasks can outnumber a goal's target, but never create
-    extra specimens in the Dex. All changes run within the caller's transaction.
-    """
-    goal = db.execute("SELECT id,target,manual_home FROM goals WHERE id=?", (goal_id,)).fetchone()
-    if not goal:
-        return
-    credited = db.execute(
-        "SELECT COALESCE(SUM(synced_home),0) FROM bank_tasks WHERE goal_id=?",
-        (goal_id,)).fetchone()[0]
-    home = min(goal["target"], goal["manual_home"] + credited)
-    db.execute(
-        "UPDATE goals SET in_home=?,pending_evolution=CASE WHEN ?>=target THEN 0 ELSE pending_evolution END "
-        "WHERE id=?", (home, home, goal_id))
-
-
-def _bank_credit(db, task: dict) -> int:
-    """Only transfers with a declared OT origin are Dex-eligible."""
-    if task["goal_id"] is None:
-        return 0
-    if task["ot_origin"] == "own":
-        return task["in_home"]
-    if task["ot_origin"] == "other":
-        status = db.execute("SELECT own_ot_obtainability FROM goals WHERE id=?",
-                            (task["goal_id"],)).fetchone()
-        if status and status["own_ot_obtainability"] == "unobtainable":
-            return task["in_home"]
-    return 0
-
-
-def _update_bank_credit(db, task_id: int, old_goal_id: int | None = None):
-    task = dict(db.execute("SELECT * FROM bank_tasks WHERE id=?", (task_id,)).fetchone())
-    new_credit = _bank_credit(db, task)
-    db.execute("UPDATE bank_tasks SET synced_home=? WHERE id=?", (new_credit, task_id))
-    for goal_id in {old_goal_id, task["goal_id"]} - {None}:
-        _recalculate_goal_home(db, goal_id)
 
 
 @app.patch("/api/goals/{goal_id}")
