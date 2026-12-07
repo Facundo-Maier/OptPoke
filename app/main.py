@@ -12,11 +12,11 @@ from pydantic import BaseModel, Field
 
 from .db import GAMES, ROOT, connect, initialize
 from .bank.home_reconciliation import (
-    bank_credit as _bank_credit,
     recalculate_goal_home as _recalculate_goal_home,
     update_bank_credit as _update_bank_credit,
 )
 from .backups.routes import router as backups_router
+from .dex.routes import router as dex_router
 from .games.order import GAME_ORDER
 from .games.routes import router as games_router
 from .hunts.routes import router as hunts_router
@@ -36,6 +36,7 @@ app.include_router(games_router)
 app.include_router(sprites_router)
 app.include_router(imports_router)
 app.include_router(backups_router)
+app.include_router(dex_router)
 
 
 @app.get("/api/runtime")
@@ -50,93 +51,6 @@ def home():
 
 def rows(result):
     return [dict(row) for row in result]
-
-
-@app.get("/api/overview")
-def overview():
-    with connect() as db:
-        shiny = db.execute("""SELECT COUNT(*) AS total, SUM(CASE WHEN in_home >= target THEN 1 ELSE 0 END) AS done,
-                     SUM(CASE WHEN obtainability='locked' THEN 1 ELSE 0 END) AS locked,
-                     SUM(ot_exception) AS ot_exceptions
-                     FROM goals WHERE shiny=1""").fetchone()
-        normal = db.execute("""SELECT COUNT(*) AS total, SUM(CASE WHEN in_home >= target THEN 1 ELSE 0 END) AS done,
-                     SUM(ot_exception) AS ot_exceptions
-                     FROM goals WHERE shiny=0""").fetchone()
-        bank = db.execute("""SELECT COALESCE(SUM(required),0) AS total,
-                     COALESCE(SUM(in_home),0) AS done,
-                     SUM(CASE WHEN in_home<required THEN 1 ELSE 0 END) AS open_tasks
-                     FROM bank_tasks""").fetchone()
-        hunts = db.execute("SELECT COUNT(*) FROM hunts WHERE status='active'").fetchone()[0]
-    return {"shiny": dict(shiny), "normal": dict(normal), "bank": dict(bank), "active_hunts": hunts}
-
-
-@app.get("/api/goals")
-def list_goals(kind: Literal["shiny", "normal"] = "shiny", search: str = "",
-               status: Literal["all", "missing", "done", "locked", "ot_exception", "pending_evolution"] = "all",
-               sort: Literal["dex", "name"] = "dex",
-               offset: int = Query(0, ge=0), limit: int = Query(72, ge=1, le=250)):
-    where = ["g.shiny=?"]
-    args: list = [int(kind == "shiny")]
-    if search:
-        where.append("(f.species LIKE ? OR f.form_name LIKE ? OR CAST(f.dex_number AS TEXT) LIKE ?)")
-        args.extend([f"%{search}%"] * 3)
-    if status == "missing": where.append("g.in_home<g.target AND g.obtainability!='locked'")
-    if status == "done": where.append("g.in_home>=g.target")
-    if status == "locked": where.append("g.obtainability='locked'")
-    if status == "ot_exception": where.append("g.ot_exception=1")
-    if status == "pending_evolution": where.append("g.pending_evolution=1 AND g.in_home<g.target")
-    filter_sql = " AND ".join(where)
-    ordering = "f.dex_number, f.form_key" if sort == "dex" else "f.species COLLATE NOCASE, f.form_name"
-    with connect() as db:
-        total = db.execute(f"SELECT COUNT(*) FROM goals g JOIN pokemon_forms f ON f.form_key=g.form_key WHERE {filter_sql}", args).fetchone()[0]
-        items = rows(db.execute(f"""SELECT g.*,f.dex_number,f.species,f.form_name,f.source_form,f.source_variant
-                  FROM goals g JOIN pokemon_forms f ON f.form_key=g.form_key
-                  WHERE {filter_sql} ORDER BY {ordering} LIMIT ? OFFSET ?""", args + [limit, offset]))
-    return {"items": items, "total": total, "offset": offset, "limit": limit}
-
-
-class GoalPatch(BaseModel):
-    target: int | None = Field(None, ge=1, le=999)
-    in_home: int | None = Field(None, ge=0, le=999)
-    obtainability: Literal["unverified", "obtainable", "locked"] | None = None
-    ot_exception: bool | None = None
-    pending_evolution: bool | None = None
-    own_ot_obtainability: Literal["unverified", "obtainable", "unobtainable"] | None = None
-
-
-@app.patch("/api/goals/{goal_id}")
-def update_goal(goal_id: int, patch: GoalPatch):
-    provided = patch.model_dump(exclude_unset=True)
-    with connect() as db:
-        current = db.execute("SELECT * FROM goals WHERE id=?", (goal_id,)).fetchone()
-        if not current: raise HTTPException(404, "Objetivo no encontrado")
-        if not provided: return dict(current)
-        if any(v is None for v in provided.values()): raise HTTPException(422, "Valor nulo no permitido")
-        target = provided.get("target", current["target"])
-        home = provided.get("in_home", current["in_home"])
-        if home > target: raise HTTPException(422, "En HOME no puede superar el objetivo")
-        synced = db.execute("SELECT COALESCE(SUM(synced_home),0) FROM bank_tasks WHERE goal_id=?",
-                            (goal_id,)).fetchone()[0]
-        if "in_home" in provided:
-            if home != current["in_home"]:
-                if home < min(target, synced):
-                    raise HTTPException(
-                        422, "Hay transferencias sincronizadas desde Bank; corregí primero esas tareas")
-                provided["manual_home"] = max(0, home - synced)
-            del provided["in_home"]
-        if "pending_evolution" in provided: provided["pending_evolution"] = int(provided["pending_evolution"])
-        if "ot_exception" in provided: provided["ot_exception"] = int(provided["ot_exception"])
-        # Preserve manually set counts independently of OT flags and shiny locks.
-        if provided:
-            db.execute("UPDATE goals SET " + ", ".join(f"{field}=?" for field in provided) + " WHERE id=?",
-                       [*provided.values(), goal_id])
-        if "own_ot_obtainability" in provided:
-            for task in db.execute("SELECT id FROM bank_tasks WHERE goal_id=?", (goal_id,)).fetchall():
-                data = dict(db.execute("SELECT * FROM bank_tasks WHERE id=?", (task["id"],)).fetchone())
-                db.execute("UPDATE bank_tasks SET synced_home=? WHERE id=?",
-                           (_bank_credit(db, data), task["id"]))
-        _recalculate_goal_home(db, goal_id)
-        return dict(db.execute("SELECT * FROM goals WHERE id=?", (goal_id,)).fetchone())
 
 
 @app.get("/api/bank/goal-options")
