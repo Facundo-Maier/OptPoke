@@ -31,7 +31,7 @@ Las tareas antiguas no se acreditan retroactivamente al actualizar la aplicació
 
 ## Importación y respaldos
 
-En **Configuración** se importan por separado los archivos XLSX de Shiny y Living, siempre con vista previa y confirmación. En las filas incluidas, el Excel prevalece para HOME y EVO: `0` marca un ejemplar En HOME; `1` y `EVO` dejan cero. `NOT` marca OT ajeno, sin afirmar posesión. Los objetivos ausentes no se modifican. La importación puede reiniciar aportes Bank de las filas cuyo HOME sobrescribe; revisá la vista previa antes de confirmar.
+En **Configuración** se importan por separado los archivos XLSX de Shiny y Living, siempre con vista previa y confirmación. En las filas incluidas, el Excel prevalece para HOME y EVO: `0` marca un ejemplar En HOME; `1` y `EVO` dejan cero. `NOT` marca OT ajeno, sin afirmar posesión. Los objetivos ausentes no se modifican. Cada fila reconocida con estado `0`, `1` o `EVO` reemplaza los aportes Bank anteriores, incluso cuando su cantidad visible ya coincide. La vista previa muestra cuántos aportes Bank absorbe el Excel. Una nota editada después no los vuelve a sumar; para registrar otra transferencia, aumentá el contador «En HOME» de la tarea.
 
 La exportación JSON guarda el progreso, y **restaurar reemplaza los datos actuales**. Guardá una copia fuera del repositorio antes de restaurar o actualizar. Los respaldos anteriores se aceptan sin inventar partidas ni transferencias nuevas.
 

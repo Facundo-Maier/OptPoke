@@ -105,6 +105,9 @@ def build_austin_plan(content: bytes, mode: str = "merge", source: str | None = 
     with connect() as db:
         forms = {row["form_key"]: dict(row) for row in db.execute("SELECT * FROM pokemon_forms")}
         goals = {(row["form_key"], row["shiny"]): dict(row) for row in db.execute("SELECT * FROM goals")}
+        credits_by_goal = {row["goal_id"]: row["credited"] for row in db.execute(
+            "SELECT goal_id,SUM(synced_home) AS credited FROM bank_tasks "
+            "WHERE synced_home>0 GROUP BY goal_id")}
     actions = []
     home_rows = []
     problems = []
@@ -153,6 +156,7 @@ def build_austin_plan(content: bytes, mode: str = "merge", source: str | None = 
                 # Even an unchanged displayed count establishes a new Excel
                 # baseline; a later Bank edit must not undo the last import.
                 home_rows.append((goal["id"], desired["in_home"]))
+                stats["bank_credits_replaced"] += credits_by_goal.get(goal["id"], 0)
             updates = {field: value for field, value in desired.items() if goal[field] != value}
             if updates:
                 stats["changed"] += 1

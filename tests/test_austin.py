@@ -170,3 +170,26 @@ def test_unchanged_excel_row_still_establishes_home_baseline(monkeypatch, local_
     assert not any(change['goal_id'] == target for change in plan['changes'])
     assert (target, 0) in plan['home_rows']
 
+
+def test_preview_discloses_bank_credit_replaced_by_unchanged_excel(monkeypatch, client):
+    """The preview reports absorbed Bank contributions despite no Dex delta."""
+    from app import austin_import
+    rows = [{'H': f['species'], 'I': str(f['dex_number']), 'J': '1',
+             'V': f['form_key'], 'L': f['form_name'] or ''} for f in _first_forms(150)]
+    rows[0]['J'] = '0'
+    monkeypatch.setattr(austin_import, 'read_sheets', lambda *_: {'LivingFormLITE': rows})
+    monkeypatch.setattr(austin_import, 'list_sheet_names', lambda *_: {'LivingFormLITE'})
+    with connect() as db:
+        target = db.execute("SELECT id FROM goals WHERE form_key='bulbasaur' AND shiny=0").fetchone()[0]
+    response = client.post('/api/bank', json={
+        'game': 'Crystal', 'pokemon': 'Bulbasaur', 'shiny': False,
+        'required': 1, 'caught': 1, 'in_home': 1, 'ot_origin': 'own',
+        'goal_id': target})
+    assert response.status_code == 201
+    plan = build_austin_plan(b'valid-sheet', source='normal')
+    assert not any(change['goal_id'] == target for change in plan['changes'])
+    assert plan['counts']['bank_credits_replaced'] == 1
+    apply_austin_plan(plan)
+    assert client.get('/api/goals?kind=normal&search=Bulbasaur').json()['items'][0]['in_home'] == 1
+    assert client.patch(f"/api/bank/{response.json()['id']}", json={'comments': 'Solo nota'}).json()['synced_home'] == 0
+

@@ -513,7 +513,7 @@ function setupAustinImport(){
         conf.results.innerHTML=`<div class="austin-summary"><strong>${html(conf.label)} · ${nf.format(c.matched||0)} Pokémon reconocidos</strong>
           <p>${nf.format(c.obtained||0)} con 0 (obtenidos) · ${nf.format(c.pending||0)} con 1 (pendientes) · ${nf.format(c.not_ot||0)} con NOT (OT ajeno)</p>
           ${c.pending_evolution?`<p class="austin-warning">${nf.format(c.pending_evolution)} objetivos por evolucionar (EVO); no suman ejemplares en HOME.</p>`:''}
-          <p><strong>${nf.format(c.changed||0)} cambios</strong> · ${nf.format(c.unchanged||0)} sin cambios · ${nf.format(data.warnings_total||0)} advertencias</p></div>
+          <p><strong>${nf.format(c.changed||0)} cambios</strong> · ${nf.format(c.unchanged||0)} sin cambios · ${nf.format(data.warnings_total||0)} advertencias${c.bank_credits_replaced?` · ${nf.format(c.bank_credits_replaced)} aportes Bank absorbidos por el Excel`:''}</p></div>
           ${changes?`<details class="austin-details"><summary>Ver ejemplos de cambios (máximo 30)</summary><ul>${changes}</ul></details>`:''}
           ${data.warnings_total?`<details class="austin-details"><summary>Ver advertencias</summary><ul>${data.warnings.map(x=>`<li>${html(x)}</li>`).join('')}</ul></details>`:''}
           <button class="btn btn-primary" id="austin-${conf.source}-apply" type="button" ${c.changed?'':'disabled'}>Confirmar ${nf.format(c.changed||0)} cambios en ${html(conf.label)}</button>`;
