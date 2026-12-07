@@ -90,6 +90,23 @@ def delete_bank_task(task_id: int):
     return Response(status_code=204)
 
 
+class AssignBankSave(BaseModel):
+    game: str = Field(min_length=1, max_length=100)
+    save_id: int = Field(ge=1)
+
+
+@router.post("/api/bank/assign-save")
+def assign_bank_save(data: AssignBankSave):
+    """Asignar una partida a tareas anteriores del mismo juego que no tengan una.
+
+    Requiere una elección explícita del usuario; no cambia cantidades ni OT.
+    """
+    try:
+        return task_service.assign_unassigned_tasks(data.game, data.save_id)
+    except InvalidBankValues as exc:
+        raise _http_error(exc) from exc
+
+
 class BankGamePatch(BaseModel):
     started: bool | None = None
     prepared: bool | None = None

@@ -98,6 +98,25 @@ def delete_task(task_id: int) -> None:
             recalculate_goal_home(db, task["goal_id"])
 
 
+def assign_unassigned_tasks(game: str, save_id: int) -> dict:
+    """Vincular tareas heredadas con una partida real, de forma atómica.
+
+    Solo se actualiza `save_id` para tareas sin partida del mismo juego;
+    se preservan HOME, OT, origen de importación y vínculos con la Dex.
+    El juego debe estar marcado disponible.
+    """
+    with connect() as db:
+        actual_game = repository.save_game(db, save_id)
+        if actual_game is None:
+            raise InvalidBankValues("La partida seleccionada no existe")
+        if actual_game != game:
+            raise InvalidBankValues("La partida debe pertenecer al mismo juego")
+        if not repository.available_save(db, save_id):
+            raise InvalidBankValues("El juego de la partida no está disponible")
+        assigned = repository.assign_unassigned_tasks(db, game, save_id)
+    return {"game": game, "save_id": save_id, "assigned": assigned}
+
+
 def update_game_status(name: str, provided: dict) -> dict:
     """Editar indicadores de un juego Bank, o rechazar juego/nulos ausentes."""
     if any(value is None for value in provided.values()):

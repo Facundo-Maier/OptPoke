@@ -293,9 +293,10 @@ function bankLinkLabel(task){
 async function renderBank(){
   const [data,summary,saveResult]=await Promise.all([request('/api/bank?pending=false'),request('/api/overview'),request('/api/game-saves')]);
   state.bankSaves=saveResult.items;
+  const unassigned=data.items.filter(task=>task.save_id==null);
   app.innerHTML=head('FECHA LÍMITE · 26 FEB 2027','Plan Pokémon Bank','Lista de tareas por juego. Podés gestionar tareas exclusivas de Bank o vincularlas explícitamente con tu Pokédex.')+
     `<div class="stat-grid">${stat('Ejemplares en HOME',summary.bank.done,summary.bank.total,'De los ejemplares planificados')}${stat('Tareas completadas',data.items.filter(x=>x.in_home>=x.required).length,data.items.length,'Por Pokémon y juego')}${stat('Tareas pendientes',summary.bank.open_tasks,data.items.length,'Se muestran sin completar')}</div>
-    <div class="toolbar"><div class="toolbar-left"><button class="btn btn-primary" id="bank-new-task" type="button">+ Agregar tarea</button><select id="bank-game" class="control select" aria-label="Filtrar por juego"><option value="">Todos los juegos</option>${data.games.map(x=>`<option value="${html(x.game)}">${html(x.game)}</option>`).join('')}</select>
+    <div class="toolbar"><div class="toolbar-left"><button class="btn btn-primary" id="bank-new-task" type="button">+ Agregar tarea</button>${unassigned.length?`<button class="btn" id="bank-assign-save" type="button">Asignar tareas sin partida (${nf.format(unassigned.length)})</button>`:''}<select id="bank-game" class="control select" aria-label="Filtrar por juego"><option value="">Todos los juegos</option>${data.games.map(x=>`<option value="${html(x.game)}">${html(x.game)}</option>`).join('')}</select>
     <select id="bank-save-filter" class="control select" aria-label="Filtrar por partida"><option value="">Todas las partidas</option><option value="0">Sin partida asignada</option>${state.bankSaves.map(p=>`<option value="${p.id}">${html(p.game)} · ${html(p.name)}</option>`).join('')}</select>
     <label class="switch"><input id="bank-show-all" type="checkbox" ${state.bankAll?'checked':''}> Mostrar completadas</label></div></div>
     <div id="bank-table"></div><div class="notice"><strong>Bank es una lista de tareas:</strong> una tarea sin vínculo no cambia la Dex. En tareas vinculadas, transferir ejemplares a HOME actualiza la colección únicamente con OT propio o, si son ajenos, cuando el objetivo esté marcado «No obtenible con mi OT». Las cantidades se concilian sin duplicar al guardar y nunca se suman por capturar.</div>`;
@@ -305,8 +306,59 @@ async function renderBank(){
   $('#bank-save-filter').addEventListener('change',e=>{state.bankSaveFilter=e.target.value;loadBankTable()});
   $('#bank-show-all').addEventListener('change',e=>{state.bankAll=e.target.checked;loadBankTable()});
   $('#bank-new-task').addEventListener('click',()=>openBankTask());
+  $('#bank-assign-save')?.addEventListener('click',()=>openBankSaveAssignment(unassigned));
   await loadBankTable();
 }
+function openBankSaveAssignment(unassigned){
+  // Las tareas importadas conservan su juego original: nunca se las asigna
+  // silenciosamente, ni se cambia su juego al seleccionar una partida.
+  const counts=new Map();
+  for(const item of unassigned)counts.set(item.game,(counts.get(item.game)||0)+1);
+  const choices=state.bankSaves.filter(save=>save.game_available && counts.has(save.game));
+  const games=[...new Set(choices.map(save=>save.game))];
+  modal('Asignar tareas anteriores a una partida',
+    `<p class="description">Solo se asignarán tareas que todavía no tengan partida. No se modifican cantidades, OT, vínculos con la Dex ni datos de transferencias.</p>
+      <form id="bank-assign-form">
+      <div class="form-grid">
+        <div class="field"><label for="assign-bank-game">Juego</label><select id="assign-bank-game" class="control" required>
+          <option value="">Elegí un juego</option>${games.map(game=>`<option value="${html(game)}">${html(game)}</option>`).join('')}
+        </select></div>
+        <div class="field"><label for="assign-bank-save">Partida de destino</label><select id="assign-bank-save" class="control" required disabled>
+          <option value="">Elegí primero un juego</option></select></div>
+      </div>
+      <p class="note" id="bank-assign-count">Elegí el juego para ver cuántas tareas se asignarán.</p>
+      ${!games.length?'<p class="note">No hay partidas disponibles para esos juegos. Creá una partida desde Juegos y partidas.</p>':''}
+      <div class="form-actions"><button id="assign-bank-cancel" type="button" class="btn">Cancelar</button>
+        <button id="assign-bank-submit" type="submit" class="btn btn-primary" disabled>Asignar tareas</button></div>
+      </form>`);
+  const gameSelect=$('#assign-bank-game'),saveSelect=$('#assign-bank-save'),submit=$('#assign-bank-submit');
+  gameSelect.addEventListener('change',()=>{
+    const game=gameSelect.value;
+    const saves=choices.filter(save=>save.game===game);
+    saveSelect.disabled=!saves.length;
+    submit.disabled=!saves.length;
+    saveSelect.innerHTML='<option value="">Elegí una partida</option>'+saves.map(save=>
+      `<option value="${save.id}">${html(save.name)}</option>`).join('');
+    $('#bank-assign-count').textContent=game?`Se asignarán ${nf.format(counts.get(game)||0)} tareas sin partida de ${game}. Las tareas de otros juegos no cambiarán.`:'Elegí el juego para ver cuántas tareas se asignarán.';
+  });
+  $('#assign-bank-cancel').addEventListener('click',closeModal);
+  $('#bank-assign-form').addEventListener('submit',async event=>{
+    event.preventDefault();
+    const game=gameSelect.value,saveId=Number(saveSelect.value);
+    const chosen=choices.find(save=>save.id===saveId&&save.game===game);
+    const count=counts.get(game)||0;
+    if(!chosen||!count){toast('Seleccioná una partida válida del mismo juego');return;}
+    if(!window.confirm(`¿Asignar ${count} tareas sin partida de ${game} a «${chosen.name}»?`))return;
+    submit.disabled=true;
+    try{
+      const result=await request('/api/bank/assign-save',{
+        method:'POST',body:JSON.stringify({game,save_id:saveId})});
+      closeModal();toast(`${nf.format(result.assigned)} tareas asignadas a ${chosen.name}`);
+      await renderBank();
+    }catch(error){submit.disabled=false;toast(error.message);}
+  });
+}
+
 async function loadBankTable(){
   const query=new URLSearchParams({game:state.bankGame,pending:String(!state.bankAll)});
   if(state.bankSaveFilter!=='')query.set('save_id',state.bankSaveFilter);

@@ -6,7 +6,7 @@ Esta guía describe las funciones presentes en `develop`. La versión publicada 
 
 En **Juegos y partidas**, marcá como disponibles los títulos que tenés. En instalaciones nuevas comienzan desmarcados; los títulos se muestran por generación. Podés crear varias partidas por juego y marcar Shiny Charm por separado en cada una. No se crean partidas automáticamente.
 
-Al crear una tarea Bank, elegí una partida configurada. Las tareas anteriores sin partida siguen existiendo y muestran «Sin partida asignada» hasta que las edites. No se puede eliminar una partida con tareas asignadas: primero reasignalas o desvinculalas.
+Al crear una tarea Bank, elegí una partida configurada. Las tareas anteriores sin partida siguen existiendo y muestran «Sin partida asignada». Podés editarlas individualmente o usar **Asignar tareas sin partida** desde Plan Bank: elegí un juego y una partida del mismo juego; la app muestra la cantidad de tareas afectadas y pide confirmación. Solo modifica la partida de las tareas que todavía no tenían una, incluidas las completadas. No cambia cantidad capturada, En HOME, OT, vínculo con la Dex ni origen del Excel. Si un juego todavía no tiene una partida disponible, creala en Juegos y partidas. No se puede eliminar una partida con tareas asignadas: primero reasignalas o desvinculalas.
 
 En las Pokédex aparece «Solo mostrar Pokémon obtenibles en mis juegos» como opción deshabilitada. Aún faltan datos verificados de disponibilidad por juego, especie y forma; activar un juego no determina por sí solo si un objetivo es obtenible con tu OT.
 
