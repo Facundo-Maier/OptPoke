@@ -1,14 +1,4 @@
-"""Normalización mínima para validar enlaces explícitos Bank -> objetivo Dex."""
-from __future__ import annotations
+"""Alias históricos para las reglas de vínculo trasladadas a Bank."""
+from .bank.link_validation import normalized as _normalized, normalized_form as _form
 
-import unicodedata
-
-
-def _normalized(value: str | None) -> str:
-    value = unicodedata.normalize("NFKD", str(value or "").strip().casefold())
-    return " ".join("".join(ch for ch in value if not unicodedata.combining(ch)).split())
-
-
-def _form(value: str | None) -> str:
-    normalized = _normalized(value)
-    return "" if normalized in {"", "base", "forma base", "normal"} else normalized
+__all__ = ["_normalized", "_form"]

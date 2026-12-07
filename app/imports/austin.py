@@ -105,7 +105,11 @@ def build_austin_plan(content: bytes, mode: str = "merge", source: str | None = 
     with connect() as db:
         forms = {row["form_key"]: dict(row) for row in db.execute("SELECT * FROM pokemon_forms")}
         goals = {(row["form_key"], row["shiny"]): dict(row) for row in db.execute("SELECT * FROM goals")}
+        credits_by_goal = {row["goal_id"]: row["credited"] for row in db.execute(
+            "SELECT goal_id,SUM(synced_home) AS credited FROM bank_tasks "
+            "WHERE synced_home>0 GROUP BY goal_id")}
     actions = []
+    home_rows = []
     problems = []
     stats = Counter()
     seen = set()
@@ -148,6 +152,11 @@ def build_austin_plan(content: bytes, mode: str = "merge", source: str | None = 
             elif status == "NOT":
                 # No OT contains no ownership or evolution information.
                 desired = {"ot_exception": 1}
+            if "in_home" in desired:
+                # Even an unchanged displayed count establishes a new Excel
+                # baseline; a later Bank edit must not undo the last import.
+                home_rows.append((goal["id"], desired["in_home"]))
+                stats["bank_credits_replaced"] += credits_by_goal.get(goal["id"], 0)
             updates = {field: value for field, value in desired.items() if goal[field] != value}
             if updates:
                 stats["changed"] += 1
@@ -162,7 +171,7 @@ def build_austin_plan(content: bytes, mode: str = "merge", source: str | None = 
     if stats["matched"] < 100:
         raise ValueError("No se reconoció el catálogo de AustinJohn; se canceló la importación")
     return {"digest": digest, "mode": mode, "sheets": sorted(sheets),
-            "counts": dict(stats), "changes": actions,
+            "counts": dict(stats), "changes": actions, "home_rows": home_rows,
             "warnings": problems[:40], "warnings_total": len(problems)}
 
 
@@ -176,13 +185,17 @@ def apply_austin_plan(plan: dict) -> dict:
     """
     # Only the exact changed fields are updated. Unlisted goals are untouched.
     with connect() as db:
+        for goal_id, home in plan.get("home_rows", []):
+            db.execute("UPDATE bank_tasks SET synced_home=0,imported_home_floor=in_home WHERE goal_id=?",
+                       (goal_id,))
+            db.execute("UPDATE goals SET manual_home=?,in_home=? WHERE id=?", (home, home, goal_id))
         for change in plan["changes"]:
             values = dict(change["updates"])
-            if "in_home" in values:
+            if "in_home" in values and not plan.get("home_rows"):
                 # The Excel is authoritative for its rows: applying it replaces
                 # previously credited Bank transfer contributions for this goal,
                 # but does not change the Bank task's captured/transfer history.
-                db.execute("UPDATE bank_tasks SET synced_home=0 WHERE goal_id=?",
+                db.execute("UPDATE bank_tasks SET synced_home=0,imported_home_floor=in_home WHERE goal_id=?",
                            (change["goal_id"],))
                 values["manual_home"] = values["in_home"]
             db.execute("UPDATE goals SET " + ", ".join(f"{column}=?" for column in values)

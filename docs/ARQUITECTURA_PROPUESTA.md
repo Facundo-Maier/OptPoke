@@ -106,7 +106,7 @@ Un comentario dentro de la función explicará **por qué** existe una excepció
 
 ## Operación delicada: Bank → HOME
 
-`app/bank/home_reconciliation.py` será el dueño de la conciliación. La invocarán las operaciones que crean, modifican, desvinculan o eliminan tareas Bank; también las que cambian el OT propio posible o el progreso manual de un objetivo. La importación AustinJohn seguirá pudiendo sobrescribir las filas incluidas y reiniciar los créditos de Bank correspondientes, sin borrar las tareas.
+`app/bank/home_reconciliation.py` es el dueño de la conciliación. La invocan las operaciones que crean, modifican, desvinculan o eliminan tareas Bank; también las que cambian el OT propio posible o el progreso manual de un objetivo. La importación AustinJohn sobrescribe las filas reconocidas y reinicia los créditos de Bank correspondientes, sin borrar las tareas. El campo `imported_home_floor` registra qué transferencias ya cubre el último Excel, de modo que editar una nota u OT no vuelve a acreditarlas; reducir y volver a subir el contador representa una transferencia posterior.
 
 ```mermaid
 flowchart TD
@@ -117,11 +117,11 @@ flowchart TD
     ELIG --> TX["Una transacción SQLite"]
 ```
 
-Se conserva la regla actual: solo se acredita una transferencia declarada, vinculada y con OT elegible; el progreso visible se limita al objetivo, sin acreditar tareas anteriores de forma retroactiva. Cambiar una tarea, su vínculo o la disponibilidad de OT recalcula los objetivos afectados. Las reglas de crédito y total deben poder probarse sin HTTP ni SQLite; la operación completa debe probarse con transacciones reales. El importador puede usar una operación explícita para reiniciar créditos, sin crear un segundo cálculo divergente.
+Se conserva la regla actual: solo se acredita una transferencia declarada, vinculada y con OT elegible; el progreso visible se limita al objetivo, sin acreditar tareas anteriores de forma retroactiva. Cambiar una tarea, su vínculo o la disponibilidad de OT recalcula los objetivos afectados. El importador establece la base de las filas reconocidas y el piso de crédito de cada tarea vinculada dentro de una transacción. Queda por aislar el cálculo de crédito y total en reglas puras independientes de SQLite.
 
 ## Compatibilidad que debe conservarse
 
-Durante esta reorganización se mantienen las URL, cuerpos y códigos de respuesta de la API, la semántica de HOME/NOT/EVO/OT, el esquema SQLite, el formato JSON de respaldo y el comportamiento de los Excel. Las migraciones deben funcionar sobre bases anteriores sin sobrescribir progreso; los respaldos antiguos deben restaurarse según las reglas actuales. El modo demo debe seguir aislado y el servidor debe funcionar sin conexión salvo las descargas de sprites solicitadas.
+Durante esta reorganización se mantienen las URL, cuerpos y códigos de respuesta de la API, la semántica de HOME/NOT/EVO/OT y el formato JSON v1 de respaldo. El esquema SQLite se amplió de forma aditiva para preservar la precedencia del Excel; las migraciones deben funcionar sobre bases anteriores sin sobrescribir progreso. Los respaldos antiguos deben restaurarse según las reglas actuales. El modo demo debe seguir aislado y el servidor debe funcionar sin conexión salvo las descargas de sprites solicitadas.
 
 ## Orden de migración
 

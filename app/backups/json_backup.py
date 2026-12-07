@@ -13,7 +13,7 @@ TABLES = ("goals", "bank_tasks", "bank_game_status", "hunts", "hunt_phases",
           "games", "game_saves", "import_history")
 WRITABLE = {
     "goals": {"id", "form_key", "shiny", "target", "in_home", "obtainability", "ot_exception", "pending_evolution", "manual_home", "own_ot_obtainability"},
-    "bank_tasks": {"id", "game", "pokemon", "form_name", "comments", "shiny", "ot_exception", "required", "caught", "in_home", "source_row", "goal_id", "save_id", "ot_origin", "synced_home"},
+    "bank_tasks": {"id", "game", "pokemon", "form_name", "comments", "shiny", "ot_exception", "required", "caught", "in_home", "source_row", "goal_id", "save_id", "ot_origin", "synced_home", "imported_home_floor"},
     "bank_game_status": {"game", "started", "prepared"},
     "hunts": {"id", "pokemon", "game", "method", "probability", "seconds_per_attempt", "attempts", "status", "shiny_found", "unknown_phases", "source", "created_at"},
     "hunt_phases": {"id", "hunt_id", "at_attempt", "note"},
@@ -60,6 +60,13 @@ def restore_backup_data(data: dict[str, list[dict]]) -> dict:
                 item.setdefault("save_id", None)
                 item.setdefault("ot_origin", "other" if item.get("ot_exception") else "unspecified")
                 item.setdefault("synced_home", 0)
+                # Older v1 backups can contain eligible transfers reset by Excel.
+                goal = next((g for g in data["goals"] if g["id"] == item["goal_id"]), None)
+                eligible = item["ot_origin"] == "own" or (
+                    item["ot_origin"] == "other" and goal is not None
+                    and goal.get("own_ot_obtainability") == "unobtainable")
+                item.setdefault("imported_home_floor",
+                                max(0, item["in_home"] - item["synced_home"]) if eligible else 0)
             if set(item) != WRITABLE[tab]:
                 raise InvalidBackup(f"Campos inválidos en {tab}")
     with connect() as db:

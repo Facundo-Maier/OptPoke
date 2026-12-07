@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS bank_tasks (
     ot_origin TEXT NOT NULL DEFAULT 'unspecified'
         CHECK (ot_origin IN ('unspecified','own','other')),
     synced_home INTEGER NOT NULL DEFAULT 0 CHECK (synced_home >= 0),
+    imported_home_floor INTEGER NOT NULL DEFAULT 0 CHECK (imported_home_floor >= 0),
     UNIQUE(game, source_row)
 );
 CREATE TABLE IF NOT EXISTS hunts (
