@@ -26,16 +26,18 @@ def bank_credit(db: sqlite3.Connection, task: dict) -> int:
     """Devolver las transferencias elegibles por vínculo y OT, sin escribir.
 
     Una tarea de OT ajeno solo aporta si el objetivo no admite OT propio.
+    Las transferencias absorbidas por el último Excel no vuelven a acreditarse.
     """
     if task["goal_id"] is None:
         return 0
+    new_transfers = max(0, task["in_home"] - task["imported_home_floor"])
     if task["ot_origin"] == "own":
-        return task["in_home"]
+        return new_transfers
     if task["ot_origin"] == "other":
         status = db.execute("SELECT own_ot_obtainability FROM goals WHERE id=?",
                             (task["goal_id"],)).fetchone()
         if status and status["own_ot_obtainability"] == "unobtainable":
-            return task["in_home"]
+            return new_transfers
     return 0
 
 

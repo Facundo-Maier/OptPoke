@@ -63,6 +63,15 @@ def initialize() -> None:
         if "synced_home" not in task_fields:
             # Old tasks (even linked/completed ones) must not be counted retroactively.
             db.execute("ALTER TABLE bank_tasks ADD COLUMN synced_home INTEGER NOT NULL DEFAULT 0 CHECK (synced_home >= 0)")
+        if "imported_home_floor" not in task_fields:
+            # Eligible transfers whose credit was reset by a previous Excel
+            # already belong to the imported Dex progress. Do not revive them.
+            db.execute("ALTER TABLE bank_tasks ADD COLUMN imported_home_floor INTEGER NOT NULL DEFAULT 0 CHECK (imported_home_floor >= 0)")
+            db.execute("""UPDATE bank_tasks SET imported_home_floor=MAX(0,in_home-synced_home)
+                WHERE goal_id IS NOT NULL AND
+                (ot_origin='own' OR (ot_origin='other' AND EXISTS (
+                    SELECT 1 FROM goals WHERE goals.id=bank_tasks.goal_id
+                    AND goals.own_ot_obtainability='unobtainable')))""")
         db.execute("CREATE INDEX IF NOT EXISTS idx_bank_save ON bank_tasks(save_id)")
         db.executemany("INSERT OR IGNORE INTO games(name) VALUES (?)", [(g,) for g in GAMES])
         # The previous default marked every game available, even if the user

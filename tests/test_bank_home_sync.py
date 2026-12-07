@@ -55,6 +55,82 @@ def test_multiple_bank_tasks_share_target_without_duplicates(client):
     assert goal(client)["in_home"] == 0
 
 
+def test_last_excel_pending_survives_unrelated_bank_edits_and_new_transfer(client):
+    """An imported pending row consumes old transfers until a new one is recorded."""
+    from app.imports.austin import apply_austin_plan
+
+    g = goal(client)
+    t = task(client, g["id"], home=1, origin="own", required=2, caught=2).json()
+    assert goal(client)["in_home"] == 1
+    apply_austin_plan({"home_rows": [(g["id"], 0)], "changes": [
+        {"goal_id": g["id"], "updates": {"in_home": 0}}],
+        "counts": {}, "warnings_total": 0})
+    assert goal(client)["in_home"] == 0
+    for payload in ({"comments": "Nota posterior"}, {"ot_origin": "own"},
+                    {"goal_id": g["id"]}):
+        response = client.patch(f'/api/bank/{t["id"]}', json=payload)
+        assert response.status_code == 200, response.text
+        assert response.json()["synced_home"] == 0
+        assert goal(client)["in_home"] == 0
+    assert client.patch(f'/api/bank/{t["id"]}', json={"in_home": 2}).status_code == 200
+    assert goal(client)["in_home"] == 1
+    assert client.patch(f'/api/bank/{t["id"]}', json={"in_home": 0}).status_code == 200
+    assert goal(client)["in_home"] == 0
+    assert client.patch(f'/api/bank/{t["id"]}', json={"in_home": 1}).status_code == 200
+    assert goal(client)["in_home"] == 1
+
+
+def test_last_excel_obtained_row_resets_credit_even_when_display_unchanged(client):
+    """An unchanged Excel result still replaces the attribution of HOME progress."""
+    from app.imports.austin import apply_austin_plan
+
+    g = goal(client)
+    t = task(client, g["id"], home=1, origin="own").json()
+    apply_austin_plan({"home_rows": [(g["id"], 1)], "changes": [],
+                       "counts": {}, "warnings_total": 0})
+    assert client.patch(f'/api/bank/{t["id"]}', json={"in_home": 0}).status_code == 200
+    assert goal(client)["in_home"] == 1
+    saved = client.get("/api/backup").json()
+    assert saved["data"]["bank_tasks"][0]["imported_home_floor"] == 0
+    assert client.post("/api/backup", json=saved).status_code == 200
+    assert goal(client)["in_home"] == 1
+
+
+def test_old_backup_restores_consumed_eligible_transfer(client):
+    """Restore reconstructs an omitted floor for an older v1 backup."""
+    from app.imports.austin import apply_austin_plan
+
+    g = goal(client)
+    t = task(client, g["id"], home=1, origin="own").json()
+    apply_austin_plan({"home_rows": [(g["id"], 0)], "changes": [
+        {"goal_id": g["id"], "updates": {"in_home": 0}}],
+        "counts": {}, "warnings_total": 0})
+    saved = client.get('/api/backup').json()
+    saved['data']['bank_tasks'][0].pop('imported_home_floor')
+    assert client.post('/api/backup', json=saved).status_code == 200
+    assert client.patch(f'/api/bank/{t["id"]}', json={"comments": "Sin transferencia nueva"}).status_code == 200
+    assert goal(client)["in_home"] == 0
+
+
+def test_migration_keeps_reset_credits_and_old_unlinked_tasks(local_data):
+    """Upgrading a database does not revive eligible transfers reset by Excel."""
+    with connect() as db:
+        target = db.execute("SELECT id FROM goals WHERE form_key='bulbasaur' AND shiny=0").fetchone()[0]
+        db.execute("INSERT OR IGNORE INTO bank_game_status(game) VALUES('Crystal')")
+        db.execute("INSERT INTO bank_tasks(game,pokemon,shiny,required,caught,in_home,goal_id,ot_origin) "
+                   "VALUES('Crystal','Bulbasaur',0,1,1,1,?,'own')", (target,))
+        db.execute("UPDATE goals SET in_home=0,manual_home=0 WHERE id=?", (target,))
+        db.execute("ALTER TABLE bank_tasks DROP COLUMN imported_home_floor")
+    initialize()
+    with connect() as db:
+        row = db.execute("SELECT imported_home_floor,synced_home FROM bank_tasks").fetchone()
+        assert tuple(row) == (1, 0)
+        assert db.execute("SELECT in_home FROM goals WHERE id=?", (target,)).fetchone()[0] == 0
+    initialize()  # La migración no reinicia crédito en un arranque posterior.
+    with connect() as db:
+        assert db.execute("SELECT imported_home_floor FROM bank_tasks").fetchone()[0] == 1
+
+
 def test_existing_home_baseline_is_not_double_counted(client):
     g = goal(client)
     response = client.patch(f'/api/goals/{g["id"]}', json={"target": 3, "in_home": 2})

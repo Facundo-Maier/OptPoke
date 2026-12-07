@@ -227,6 +227,10 @@ def update_bank(task_id: int, patch: BankPatch):
         db.execute("UPDATE bank_tasks SET " +
                    ", ".join(f"{field}=?" for field in fields) + " WHERE id=?",
                    [normalized[key] for key in fields] + [task_id])
+        if normalized["in_home"] < current["imported_home_floor"]:
+            # A corrected transfer can be recorded again later.
+            db.execute("UPDATE bank_tasks SET imported_home_floor=? WHERE id=?",
+                       (normalized["in_home"], task_id))
         _update_bank_credit(db, task_id, current["goal_id"])
         return dict(db.execute("SELECT * FROM bank_tasks WHERE id=?", (task_id,)).fetchone())
 
