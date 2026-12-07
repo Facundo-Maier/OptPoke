@@ -12,7 +12,9 @@ No hay cuentas ni sincronización con servicios externos. La base SQLite y la ca
 
 | Ruta | Responsabilidad |
 | --- | --- |
-| `app/main.py` | Crea la aplicación FastAPI y registra las rutas por función; todavía contiene rutas, validaciones y operaciones de Pokédex y Bank. |
+| `app/main.py` | Crea la aplicación FastAPI y registra las rutas por función; todavía contiene rutas, validaciones y operaciones de tareas Bank. |
+| `app/dex/routes.py`, `service.py`, `repository.py` | API de objetivos y resumen, ediciones transaccionales de Pokédex y consultas SQLite. El resumen reúne también contadores Bank y cacerías. |
+| `app/bank/home_reconciliation.py` | Calcula y actualiza los créditos Bank → HOME y los objetivos afectados dentro de la transacción del llamador; las rutas Bank todavía están en `main.py`. |
 | `app/hunts/routes.py`, `service.py`, `repository.py`, `probability.py` | API de cacerías, operaciones transaccionales, consultas SQLite y probabilidad acumulada. |
 | `app/math_utils.py` | Importación de compatibilidad para el cálculo de probabilidad trasladado a cacerías. |
 | `app/games/routes.py`, `service.py`, `repository.py`, `order.py` | API de juegos y partidas, operaciones transaccionales, persistencia y orden del catálogo compartido con Bank. |
@@ -35,4 +37,4 @@ No hay cuentas ni sincronización con servicios externos. La base SQLite y la ca
 
 ## Límites estructurales actuales
 
-`app/main.py` todavía concentra rutas, reglas y SQL de Pokédex y Bank; `static/app.js` concentra la mayoría de las pantallas; `static/styles.css` reúne estilos base y ajustes posteriores. Algunos módulos aún importan `app/db.py` mientras se trasladan por etapas a las responsabilidades definidas. Este documento registra el estado presente.
+`app/main.py` todavía concentra rutas, validaciones y SQL de tareas Bank; `static/app.js` concentra la mayoría de las pantallas; `static/styles.css` reúne estilos base y ajustes posteriores. Algunos módulos aún importan `app/db.py` mientras se trasladan por etapas a las responsabilidades definidas. El resumen de `app/dex/repository.py` consulta tablas de otras funciones y podrá delegarlas cuando se extraigan sus lecturas. Este documento registra el estado presente.
