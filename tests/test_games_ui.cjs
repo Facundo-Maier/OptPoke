@@ -27,7 +27,9 @@ test('games manage separate save profiles and Bank selects them',()=>{
   assert.match(js,/function openGameSave\(game,save=null\)/);
   assert.match(js,/\/api\/game-saves/);
   assert.match(js,/id="bt-save"/);
-  assert.match(js,/selectedSave\?\.game\|\|task\?\.game/);
+  assert.match(js,/game,save_id:selectedSave\?\.id\|\|null/);
+  assert.match(js,/id="bt-game"/);
+  assert.match(js,/Sin partida asignada/);
   assert.doesNotMatch(js,/id="bt-game"/);
 });
 
