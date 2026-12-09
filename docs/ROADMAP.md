@@ -32,7 +32,7 @@ La v1.0 no exige cubrir todos los juegos, especies, formas o métodos posibles, 
 
 - [x] Menú lateral plegable con control fijo en el borde izquierdo, disponible incluso al desplazarse.
 - [x] Catálogo de juegos disponibles con varias partidas por juego y Shiny Charm independiente por partida, desmarcados de forma predeterminada.
-- [x] Selector de partidas configuradas al agregar tareas Bank; las anteriores se conservan sin partida asignada.
+- [x] Juego obligatorio del catálogo y partida opcional al crear tareas Bank; permite planificar sin tener disponible el juego y asignar la partida posteriormente.
 - [x] Migración SQLite y respaldo compatibles con perfiles nuevos y datos anteriores.
 - [x] Mostrar en ambas Pokédex la opción de filtro por juegos disponibles como **próximamente** (deshabilitada).
 - [x] Bank como lista de tareas editable: agregar, modificar, eliminar tareas y mantener cantidades de captura/HOME.

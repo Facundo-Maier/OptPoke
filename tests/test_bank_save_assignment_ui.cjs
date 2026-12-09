@@ -19,3 +19,13 @@ test('Bank assignment requires matching game save and confirmation',()=>{
   assert.match(source,/api\/bank\/assign-save/);
   assert.match(source,/result\.assigned/);
 });
+
+test('New Bank tasks choose a catalog game and allow an unassigned save',()=>{
+  assert.match(source,/state\.bankGamesCatalog=gameCatalog/);
+  assert.match(source,/id="bt-game" class="control" required/);
+  assert.match(source,/id="bt-save" class="control"/);
+  assert.match(source,/Sin partida asignada/);
+  assert.match(source,/renderSaveChoices\(task\?\.save_id\)/);
+  assert.match(source,/game,save_id:selectedSave\?\.id\|\|null/);
+  assert.doesNotMatch(source,/if\(!editing&&!selectedSave\)/);
+});

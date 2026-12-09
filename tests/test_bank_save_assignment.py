@@ -79,3 +79,26 @@ def test_bulk_assignment_preserves_dex_credit_import_floor_and_backup(client):
     assert restored.status_code==200,restored.text
     with connect() as db:
         assert db.execute("SELECT save_id FROM bank_tasks WHERE id=?",(task_id,)).fetchone()[0]==save
+
+
+def test_create_unassigned_task_without_available_game_or_save(client):
+    # Selecting a catalog game is enough to plan a task, even when unavailable.
+    assert not next(g for g in client.get("/api/games").json() if g["name"] == "Crystal")["available"]
+    created=client.post("/api/bank",json={
+        "game":"Crystal","save_id":None,"pokemon":"Celebi",
+        "required":2,"caught":0,"in_home":0
+    })
+    assert created.status_code==201,created.text
+    task=created.json()
+    assert task["game"]=="Crystal" and task["save_id"] is None
+    assert task["caught"]==0 and task["in_home"]==0
+    visible=client.get("/api/bank?pending=false").json()["items"]
+    assert visible[0]["id"]==task["id"] and visible[0]["save_name"] is None
+    assert client.get("/api/bank?pending=false&save_id=0").json()["items"][0]["id"]==task["id"]
+    # Assigning later retains the same task and counters.
+    save=make_game(client,"Crystal")
+    changed=client.patch(f'/api/bank/{task["id"]}',json={"save_id":save})
+    assert changed.status_code==200,changed.text
+    assert changed.json()["id"]==task["id"]
+    assert changed.json()["save_id"]==save
+    assert changed.json()["caught"]==0 and changed.json()["in_home"]==0
