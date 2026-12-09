@@ -1,7 +1,7 @@
 'use strict';
 const $ = (selector, root=document) => root.querySelector(selector);
 const app = $('#app');
-const state = {page:'shiny',search:'',status:'all',sort:'dex',offset:0,limit:72,bankGame:'',bankSaveFilter:'',bankAll:false,gameSearch:'',gamesOnlyActive:false,bankSaves:[],selectedGoalId:null,dexRequestSeq:0};
+const state = {page:'shiny',search:'',status:'all',sort:'dex',offset:0,limit:72,bankGame:'',bankSaveFilter:'',bankAll:false,gameSearch:'',gamesOnlyActive:false,bankSaves:[],bankGamesCatalog:[],selectedGoalId:null,dexRequestSeq:0};
 const html = (x) => String(x??'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nf = new Intl.NumberFormat('es-UY');
 const percent = n => (Number(n)*100).toLocaleString('es-UY',{maximumFractionDigits:2}) + '%';
@@ -29,11 +29,21 @@ async function request(url,options={}){
   return response.json();
 }
 async function patch(url,data){return request(url,{method:'PATCH',body:JSON.stringify(data)});}
-function modal(title,content){$('#modal-title').textContent=title;$('#modal-content').innerHTML=content;$('#modal-layer').classList.remove('hidden');}
+let dismissModalOnBackdropOrEscape=true;
+function modal(title,content,{dismissOnBackdropOrEscape=true}={}){
+  dismissModalOnBackdropOrEscape=dismissOnBackdropOrEscape;
+  $('#modal-title').textContent=title;
+  $('#modal-content').innerHTML=content;
+  $('#modal-layer').classList.remove('hidden');
+}
 function closeModal(){$('#modal-layer').classList.add('hidden');}
 $('#modal-close').addEventListener('click',closeModal);
-$('#modal-layer').addEventListener('click',e=>{if(e.target.id==='modal-layer')closeModal()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
+$('#modal-layer').addEventListener('click',e=>{
+  if(dismissModalOnBackdropOrEscape&&e.target===e.currentTarget)closeModal();
+});
+document.addEventListener('keydown',e=>{
+  if(dismissModalOnBackdropOrEscape&&e.key==='Escape')closeModal();
+});
 async function go(page){
   if(dexSpotlightObserver){dexSpotlightObserver.disconnect();dexSpotlightObserver=null;}
   state.page=page;state.search='';state.status='all';state.sort='dex';state.offset=0;state.selectedGoalId=null;state.dexRequestSeq++;
@@ -291,11 +301,13 @@ function bankLinkLabel(task){
   return `<span class="tiny" title="Vínculo elegido explícitamente">Vinculada a ${task.linked_shiny?'Shiny':'Living'} Dex · #${String(task.linked_dex_number).padStart(4,'0')} · ${html(form)}<small style="display:block">Contabilizados en Dex desde esta tarea: ${Number(task.synced_home||0)}</small></span>`;
 }
 async function renderBank(){
-  const [data,summary,saveResult]=await Promise.all([request('/api/bank?pending=false'),request('/api/overview'),request('/api/game-saves')]);
+  const [data,summary,saveResult,gameCatalog]=await Promise.all([request('/api/bank?pending=false'),request('/api/overview'),request('/api/game-saves'),request('/api/games')]);
   state.bankSaves=saveResult.items;
+  state.bankGamesCatalog=gameCatalog;
+  const unassigned=data.items.filter(task=>task.save_id==null);
   app.innerHTML=head('FECHA LÍMITE · 26 FEB 2027','Plan Pokémon Bank','Lista de tareas por juego. Podés gestionar tareas exclusivas de Bank o vincularlas explícitamente con tu Pokédex.')+
     `<div class="stat-grid">${stat('Ejemplares en HOME',summary.bank.done,summary.bank.total,'De los ejemplares planificados')}${stat('Tareas completadas',data.items.filter(x=>x.in_home>=x.required).length,data.items.length,'Por Pokémon y juego')}${stat('Tareas pendientes',summary.bank.open_tasks,data.items.length,'Se muestran sin completar')}</div>
-    <div class="toolbar"><div class="toolbar-left"><button class="btn btn-primary" id="bank-new-task" type="button">+ Agregar tarea</button><select id="bank-game" class="control select" aria-label="Filtrar por juego"><option value="">Todos los juegos</option>${data.games.map(x=>`<option value="${html(x.game)}">${html(x.game)}</option>`).join('')}</select>
+    <div class="toolbar"><div class="toolbar-left"><button class="btn btn-primary" id="bank-new-task" type="button">+ Agregar tarea</button>${unassigned.length?`<button class="btn" id="bank-assign-save" type="button">Asignar tareas sin partida (${nf.format(unassigned.length)})</button>`:''}<select id="bank-game" class="control select" aria-label="Filtrar por juego"><option value="">Todos los juegos</option>${data.games.map(x=>`<option value="${html(x.game)}">${html(x.game)}</option>`).join('')}</select>
     <select id="bank-save-filter" class="control select" aria-label="Filtrar por partida"><option value="">Todas las partidas</option><option value="0">Sin partida asignada</option>${state.bankSaves.map(p=>`<option value="${p.id}">${html(p.game)} · ${html(p.name)}</option>`).join('')}</select>
     <label class="switch"><input id="bank-show-all" type="checkbox" ${state.bankAll?'checked':''}> Mostrar completadas</label></div></div>
     <div id="bank-table"></div><div class="notice"><strong>Bank es una lista de tareas:</strong> una tarea sin vínculo no cambia la Dex. En tareas vinculadas, transferir ejemplares a HOME actualiza la colección únicamente con OT propio o, si son ajenos, cuando el objetivo esté marcado «No obtenible con mi OT». Las cantidades se concilian sin duplicar al guardar y nunca se suman por capturar.</div>`;
@@ -305,8 +317,59 @@ async function renderBank(){
   $('#bank-save-filter').addEventListener('change',e=>{state.bankSaveFilter=e.target.value;loadBankTable()});
   $('#bank-show-all').addEventListener('change',e=>{state.bankAll=e.target.checked;loadBankTable()});
   $('#bank-new-task').addEventListener('click',()=>openBankTask());
+  $('#bank-assign-save')?.addEventListener('click',()=>openBankSaveAssignment(unassigned));
   await loadBankTable();
 }
+function openBankSaveAssignment(unassigned){
+  // Las tareas importadas conservan su juego original: nunca se las asigna
+  // silenciosamente, ni se cambia su juego al seleccionar una partida.
+  const counts=new Map();
+  for(const item of unassigned)counts.set(item.game,(counts.get(item.game)||0)+1);
+  const choices=state.bankSaves.filter(save=>save.game_available && counts.has(save.game));
+  const games=[...new Set(choices.map(save=>save.game))];
+  modal('Asignar tareas anteriores a una partida',
+    `<p class="description">Solo se asignarán tareas que todavía no tengan partida. No se modifican cantidades, OT, vínculos con la Dex ni datos de transferencias.</p>
+      <form id="bank-assign-form">
+      <div class="form-grid">
+        <div class="field"><label for="assign-bank-game">Juego</label><select id="assign-bank-game" class="control" required>
+          <option value="">Elegí un juego</option>${games.map(game=>`<option value="${html(game)}">${html(game)}</option>`).join('')}
+        </select></div>
+        <div class="field"><label for="assign-bank-save">Partida de destino</label><select id="assign-bank-save" class="control" required disabled>
+          <option value="">Elegí primero un juego</option></select></div>
+      </div>
+      <p class="note" id="bank-assign-count">Elegí el juego para ver cuántas tareas se asignarán.</p>
+      ${!games.length?'<p class="note">No hay partidas disponibles para esos juegos. Creá una partida desde Juegos y partidas.</p>':''}
+      <div class="form-actions"><button id="assign-bank-cancel" type="button" class="btn">Cancelar</button>
+        <button id="assign-bank-submit" type="submit" class="btn btn-primary" disabled>Asignar tareas</button></div>
+      </form>`,{dismissOnBackdropOrEscape:false});
+  const gameSelect=$('#assign-bank-game'),saveSelect=$('#assign-bank-save'),submit=$('#assign-bank-submit');
+  gameSelect.addEventListener('change',()=>{
+    const game=gameSelect.value;
+    const saves=choices.filter(save=>save.game===game);
+    saveSelect.disabled=!saves.length;
+    submit.disabled=!saves.length;
+    saveSelect.innerHTML='<option value="">Elegí una partida</option>'+saves.map(save=>
+      `<option value="${save.id}">${html(save.name)}</option>`).join('');
+    $('#bank-assign-count').textContent=game?`Se asignarán ${nf.format(counts.get(game)||0)} tareas sin partida de ${game}. Las tareas de otros juegos no cambiarán.`:'Elegí el juego para ver cuántas tareas se asignarán.';
+  });
+  $('#assign-bank-cancel').addEventListener('click',closeModal);
+  $('#bank-assign-form').addEventListener('submit',async event=>{
+    event.preventDefault();
+    const game=gameSelect.value,saveId=Number(saveSelect.value);
+    const chosen=choices.find(save=>save.id===saveId&&save.game===game);
+    const count=counts.get(game)||0;
+    if(!chosen||!count){toast('Seleccioná una partida válida del mismo juego');return;}
+    if(!window.confirm(`¿Asignar ${count} tareas sin partida de ${game} a «${chosen.name}»?`))return;
+    submit.disabled=true;
+    try{
+      const result=await request('/api/bank/assign-save',{
+        method:'POST',body:JSON.stringify({game,save_id:saveId})});
+      closeModal();toast(`${nf.format(result.assigned)} tareas asignadas a ${chosen.name}`);
+      await renderBank();
+    }catch(error){submit.disabled=false;toast(error.message);}
+  });
+}
+
 async function loadBankTable(){
   const query=new URLSearchParams({game:state.bankGame,pending:String(!state.bankAll)});
   if(state.bankSaveFilter!=='')query.set('save_id',state.bankSaveFilter);
@@ -344,11 +407,17 @@ async function loadBankTable(){
 }
 function openBankTask(task=null){
   const editing=Boolean(task);
-  const availableSaves=state.bankSaves.filter(p=>p.game_available||p.id===task?.save_id);
-  const saveOptions=availableSaves.map(p=>`<option value="${p.id}" ${p.id===task?.save_id?'selected':''}>${html(p.game)} · ${html(p.name)}</option>`).join('');
+  // A Bank task can be planned before the game is owned or a save exists.
+  // Game choices come from the catalog, never free-text titles.
+  const catalogNames=state.bankGamesCatalog.map(g=>g.name);
+  const gameNames=task?.game&&!catalogNames.includes(task.game)
+    ? [...catalogNames,task.game] : catalogNames;
+  const gameOptions=gameNames.map(game=>
+    `<option value="${html(game)}" ${game===task?.game?'selected':''}>${html(game)}</option>`).join('');
   modal(editing?'Editar tarea de Bank':'Nueva tarea de Bank',
     `<form id="bank-task-form"><div class="form-grid">
-    <div class="field"><label for="bt-save">Juego y partida</label><select id="bt-save" class="control" ${editing?'':'required'}><option value="">${editing?'Sin partida asignada (tarea anterior)':'Elegí una partida'}</option>${saveOptions}</select><button id="bt-configure-games" class="btn btn-small" type="button">Configurar partidas</button></div>
+    <div class="field"><label for="bt-game">Juego</label><select id="bt-game" class="control" required><option value="">Elegí un juego</option>${gameOptions}</select></div>
+    <div class="field"><label for="bt-save">Partida (opcional)</label><select id="bt-save" class="control"><option value="">Sin partida asignada</option></select></div>
     <div class="field"><label for="bt-pokemon">Pokémon</label><input id="bt-pokemon" class="control" maxlength="100" required value="${html(task?.pokemon||'')}"></div>
     <div class="field"><label for="bt-form">Forma (opcional)</label><input id="bt-form" class="control" maxlength="100" value="${html(task?.form_name||'')}"></div>
     <div class="field"><label for="bt-required">Cantidad objetivo</label><input id="bt-required" type="number" class="control" min="1" max="999" required value="${task?.required||1}"></div>
@@ -371,13 +440,23 @@ function openBankTask(task=null){
       <p class="note" id="bt-link-note">Solo se muestran objetivos existentes de la colección elegida (Shiny/Normal).</p>
     </div>
     <div class="form-actions">${editing?'<button type="button" class="btn" id="bt-delete">Eliminar tarea</button>':''}<button type="button" class="btn" id="bt-cancel">Cancelar</button><button class="btn btn-primary" type="submit">${editing?'Guardar cambios':'Agregar tarea'}</button></div>
-    </form>`);
+    </form>`,{dismissOnBackdropOrEscape:false});
   $('#bt-ot-origin').value=task?.ot_origin|| (task?.ot_exception?'other':'unspecified');
+  const gameSelect=$('#bt-game'),saveSelect=$('#bt-save');
+  function renderSaveChoices(preferred=null){
+    const game=gameSelect.value;
+    const availableSaves=state.bankSaves.filter(p=>p.game===game && (p.game_available||p.id===task?.save_id));
+    saveSelect.innerHTML='<option value="">Sin partida asignada</option>'+availableSaves.map(p=>
+      `<option value="${p.id}">${html(p.name)}</option>`).join('');
+    if(preferred!=null&&availableSaves.some(p=>p.id===preferred))saveSelect.value=String(preferred);
+    saveSelect.disabled=!availableSaves.length;
+  }
+  gameSelect.addEventListener('change',()=>renderSaveChoices());
+  renderSaveChoices(task?.save_id);
   const linked=$('#bt-linked'), fields=$('#bt-link-fields'), selection=$('#bt-goal');
   function showLink(){fields.classList.toggle('hidden',!linked.checked);}
   linked.addEventListener('change',showLink);showLink();
   $('#bt-cancel').addEventListener('click',closeModal);
-  $('#bt-configure-games').addEventListener('click',()=>{closeModal();go('games');});
   $('#bt-find').addEventListener('click',async()=>{
     const term=$('#bt-link-search').value.trim();
     if(term.length<2){toast('Escribí al menos dos caracteres para buscar');return;}
@@ -410,10 +489,12 @@ function openBankTask(task=null){
   $('#bank-task-form').addEventListener('submit',async event=>{
     event.preventDefault();
     if(linked.checked&&!selection.value){toast('Seleccioná un objetivo o desmarcá el vínculo para usar Solo Bank');return;}
-    const selectedSave=state.bankSaves.find(p=>p.id===Number($('#bt-save').value));
-    if(!editing&&!selectedSave){toast('Elegí una partida desde Juegos y partidas');return;}
+    const game=gameSelect.value;
+    const selectedSave=state.bankSaves.find(p=>p.id===Number(saveSelect.value));
+    if(!game){toast('Elegí un juego del catálogo');return;}
+    if(selectedSave&&selectedSave.game!==game){toast('La partida debe pertenecer al juego elegido');return;}
     const data={
-      game:selectedSave?.game||task?.game||'',save_id:selectedSave?.id||null,pokemon:$('#bt-pokemon').value.trim(),
+      game,save_id:selectedSave?.id||null,pokemon:$('#bt-pokemon').value.trim(),
       form_name:$('#bt-form').value.trim()||null,comments:$('#bt-comments').value.trim(),
       shiny:$('#bt-shiny').checked,ot_origin:$('#bt-ot-origin').value,
       required:Number($('#bt-required').value),caught:Number($('#bt-caught').value),

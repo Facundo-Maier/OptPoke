@@ -32,7 +32,7 @@ La v1.0 no exige cubrir todos los juegos, especies, formas o métodos posibles, 
 
 - [x] Menú lateral plegable con control fijo en el borde izquierdo, disponible incluso al desplazarse.
 - [x] Catálogo de juegos disponibles con varias partidas por juego y Shiny Charm independiente por partida, desmarcados de forma predeterminada.
-- [x] Selector de partidas configuradas al agregar tareas Bank; las anteriores se conservan sin partida asignada.
+- [x] Juego obligatorio del catálogo y partida opcional al crear tareas Bank; permite planificar sin tener disponible el juego y asignar la partida posteriormente.
 - [x] Migración SQLite y respaldo compatibles con perfiles nuevos y datos anteriores.
 - [x] Mostrar en ambas Pokédex la opción de filtro por juegos disponibles como **próximamente** (deshabilitada).
 - [x] Bank como lista de tareas editable: agregar, modificar, eliminar tareas y mantener cantidades de captura/HOME.
@@ -40,7 +40,8 @@ La v1.0 no exige cubrir todos los juegos, especies, formas o métodos posibles, 
 - [x] Migración aditiva y respaldo compatible con tareas existentes sin vínculo.
 - [x] EVO: evolución objetivo pendiente, con importación, edición y filtro; independiente de HOME.
 - [x] Paginación completa en la cabecera fija junto al buscador compacto.
-- [ ] Cerrar y probar el seguimiento de tareas y transferencias por juego y partida, incluidas las tareas anteriores sin partida.
+- [x] Permitir asignar en bloque las tareas Bank antiguas sin partida a una partida ya configurada del mismo juego, sin modificar contadores ni OT.
+- [ ] Probar manualmente el seguimiento y las transferencias por juego y partida con datos locales, incluidas las tareas anteriores.
 - [x] Separar disponibilidad de OT propio de la marca NOT/OT ajeno y del OT de cada tarea.
 - [x] Conciliar transferencias declaradas Bank→HOME de tareas vinculadas con OT elegible, evitando duplicados y con corrección de tareas.
 - [ ] Revisar visualmente los cambios con datos locales antes del merge.

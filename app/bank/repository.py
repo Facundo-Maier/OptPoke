@@ -108,6 +108,18 @@ def update_task(db: sqlite3.Connection, task_id: int, values: dict,
     return get_task(db, task_id)
 
 
+def assign_unassigned_tasks(db: sqlite3.Connection, game: str, save_id: int) -> int:
+    """Asignar en una transacción solo tareas sin partida del juego indicado.
+
+    La condición `save_id IS NULL` hace que repetir la operación sea inocuo.
+    No se actualizan los campos de progreso ni la relación con la Pokédex.
+    """
+    result = db.execute(
+        "UPDATE bank_tasks SET save_id=? WHERE game=? AND save_id IS NULL",
+        (save_id, game))
+    return result.rowcount
+
+
 def delete_task(db: sqlite3.Connection, task_id: int) -> None:
     """Eliminar la tarea comprobada previamente, sin commit."""
     db.execute("DELETE FROM bank_tasks WHERE id=?", (task_id,))

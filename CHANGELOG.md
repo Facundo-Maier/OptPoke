@@ -1,5 +1,18 @@
 ## Sin publicar
 
+### Crear tareas Bank antes de configurar una partida
+
+- El formulario de Bank permite elegir un juego del catálogo y dejar la partida sin asignar, incluso si el juego todavía no está disponible.
+- Se conserva el editor de partidas y la asignación posterior sin cambiar progreso ni vínculo Dex.
+
+
+### Asignación de partidas para tareas Bank anteriores
+
+- Acción explícita para asociar en bloque tareas heredadas sin partida a una partida configurada del mismo juego, con resumen y confirmación previa.
+- Operación transaccional y repetible: no reasigna tareas existentes, no cambia juego, capturas, transferencias, crédito HOME ni procedencia del Excel.
+- Pruebas de coincidencia de juego, juego deshabilitado, idempotencia, respaldo y conservación del progreso.
+
+
 ### Conciliación Bank → HOME y OT separados
 
 - «En Pokédex» ahora indica vínculos opcionales a Shiny/Living Dex.
