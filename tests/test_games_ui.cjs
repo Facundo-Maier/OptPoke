@@ -30,7 +30,6 @@ test('games manage separate save profiles and Bank selects them',()=>{
   assert.match(js,/game,save_id:selectedSave\?\.id\|\|null/);
   assert.match(js,/id="bt-game"/);
   assert.match(js,/Sin partida asignada/);
-  assert.doesNotMatch(js,/id="bt-game"/);
 });
 
 test('both Dex views expose a clearly disabled games filter placeholder',()=>{
