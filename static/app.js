@@ -29,11 +29,21 @@ async function request(url,options={}){
   return response.json();
 }
 async function patch(url,data){return request(url,{method:'PATCH',body:JSON.stringify(data)});}
-function modal(title,content){$('#modal-title').textContent=title;$('#modal-content').innerHTML=content;$('#modal-layer').classList.remove('hidden');}
+let dismissModalOnBackdropOrEscape=true;
+function modal(title,content,{dismissOnBackdropOrEscape=true}={}){
+  dismissModalOnBackdropOrEscape=dismissOnBackdropOrEscape;
+  $('#modal-title').textContent=title;
+  $('#modal-content').innerHTML=content;
+  $('#modal-layer').classList.remove('hidden');
+}
 function closeModal(){$('#modal-layer').classList.add('hidden');}
 $('#modal-close').addEventListener('click',closeModal);
-$('#modal-layer').addEventListener('click',e=>{if(e.target.id==='modal-layer')closeModal()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
+$('#modal-layer').addEventListener('click',e=>{
+  if(dismissModalOnBackdropOrEscape&&e.target===e.currentTarget)closeModal();
+});
+document.addEventListener('keydown',e=>{
+  if(dismissModalOnBackdropOrEscape&&e.key==='Escape')closeModal();
+});
 async function go(page){
   if(dexSpotlightObserver){dexSpotlightObserver.disconnect();dexSpotlightObserver=null;}
   state.page=page;state.search='';state.status='all';state.sort='dex';state.offset=0;state.selectedGoalId=null;state.dexRequestSeq++;
@@ -331,7 +341,7 @@ function openBankSaveAssignment(unassigned){
       ${!games.length?'<p class="note">No hay partidas disponibles para esos juegos. Creá una partida desde Juegos y partidas.</p>':''}
       <div class="form-actions"><button id="assign-bank-cancel" type="button" class="btn">Cancelar</button>
         <button id="assign-bank-submit" type="submit" class="btn btn-primary" disabled>Asignar tareas</button></div>
-      </form>`);
+      </form>`,{dismissOnBackdropOrEscape:false});
   const gameSelect=$('#assign-bank-game'),saveSelect=$('#assign-bank-save'),submit=$('#assign-bank-submit');
   gameSelect.addEventListener('change',()=>{
     const game=gameSelect.value;
@@ -407,7 +417,7 @@ function openBankTask(task=null){
   modal(editing?'Editar tarea de Bank':'Nueva tarea de Bank',
     `<form id="bank-task-form"><div class="form-grid">
     <div class="field"><label for="bt-game">Juego</label><select id="bt-game" class="control" required><option value="">Elegí un juego</option>${gameOptions}</select></div>
-    <div class="field"><label for="bt-save">Partida (opcional)</label><select id="bt-save" class="control"><option value="">Sin partida asignada</option></select><button id="bt-configure-games" class="btn btn-small" type="button">Configurar partidas</button></div>
+    <div class="field"><label for="bt-save">Partida (opcional)</label><select id="bt-save" class="control"><option value="">Sin partida asignada</option></select></div>
     <div class="field"><label for="bt-pokemon">Pokémon</label><input id="bt-pokemon" class="control" maxlength="100" required value="${html(task?.pokemon||'')}"></div>
     <div class="field"><label for="bt-form">Forma (opcional)</label><input id="bt-form" class="control" maxlength="100" value="${html(task?.form_name||'')}"></div>
     <div class="field"><label for="bt-required">Cantidad objetivo</label><input id="bt-required" type="number" class="control" min="1" max="999" required value="${task?.required||1}"></div>
@@ -430,7 +440,7 @@ function openBankTask(task=null){
       <p class="note" id="bt-link-note">Solo se muestran objetivos existentes de la colección elegida (Shiny/Normal).</p>
     </div>
     <div class="form-actions">${editing?'<button type="button" class="btn" id="bt-delete">Eliminar tarea</button>':''}<button type="button" class="btn" id="bt-cancel">Cancelar</button><button class="btn btn-primary" type="submit">${editing?'Guardar cambios':'Agregar tarea'}</button></div>
-    </form>`);
+    </form>`,{dismissOnBackdropOrEscape:false});
   $('#bt-ot-origin').value=task?.ot_origin|| (task?.ot_exception?'other':'unspecified');
   const gameSelect=$('#bt-game'),saveSelect=$('#bt-save');
   function renderSaveChoices(preferred=null){
@@ -447,7 +457,6 @@ function openBankTask(task=null){
   function showLink(){fields.classList.toggle('hidden',!linked.checked);}
   linked.addEventListener('change',showLink);showLink();
   $('#bt-cancel').addEventListener('click',closeModal);
-  $('#bt-configure-games').addEventListener('click',()=>{closeModal();go('games');});
   $('#bt-find').addEventListener('click',async()=>{
     const term=$('#bt-link-search').value.trim();
     if(term.length<2){toast('Escribí al menos dos caracteres para buscar');return;}
