@@ -2,12 +2,14 @@
 
 Organizador local de Living Shiny Dex, objetivos Bank y cacerías.
 Python 3.11+ y navegador; FastAPI, SQLite y JavaScript sin compilación.
-La última versión publicada es **v0.1.99**. **v0.2.0** reúne la gestión de juegos, partidas y tareas Bank, y la conciliación de transferencias declaradas con el progreso de la Pokédex. Los hitos para cacerías avanzadas y el comparador figuran en el [roadmap](docs/ROADMAP.md).
+Esta entrega corresponde a **v0.2.0**; consultá [Releases](https://github.com/Facundo-Maier/OptPoke/releases) para ver las versiones publicadas. **v0.2.0** reúne la gestión de juegos, partidas y tareas Bank, y la conciliación de transferencias declaradas con el progreso de la Pokédex. Los hitos para cacerías avanzadas y el comparador figuran en el [roadmap](docs/ROADMAP.md).
 
 ## Instalación
 
+La instalación para uso habitual sigue `main`, donde se integran las versiones probadas. `develop` contiene el trabajo para próximas versiones.
+
 ```bash
-git clone https://github.com/Facundo-Maier/OptPoke.git
+git clone --branch main https://github.com/Facundo-Maier/OptPoke.git
 cd OptPoke
 python3 -m venv .venv
 source .venv/bin/activate
@@ -40,7 +42,7 @@ en una sesión que se vaya a mostrar a otras personas.
 
 La importación XLSX se hace desde Configuración, con vista previa y confirmación independientes para Shiny y Living. La exportación JSON permite hacer copias de seguridad; restaurar **reemplaza** el progreso actual. El [manual de uso](docs/MANUAL_USUARIO.md) explica HOME, EVO, OT, tareas Bank y partidas. Guardá respaldos y Excel fuera del repositorio.
 
-Para actualizar: detener el servidor, ejecutar `git pull --ff-only`, instalar `pip install -r requirements.txt` y volver a iniciarlo. Antes de actualizar, exportar un respaldo propio.
+Para actualizar la instalación de uso habitual: exportar un respaldo propio, detener el servidor y, desde `main`, ejecutar `git pull --ff-only origin main`, instalar `pip install -r requirements.txt` y volver a iniciarlo. Si ya trabajás en `develop` o en una rama de prueba, seguí el flujo de ramas indicado abajo.
 
 ## Auditoría de sprites (opcional)
 
