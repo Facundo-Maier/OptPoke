@@ -1,6 +1,6 @@
 # Historial de cambios
 
-## 0.2.0 — Pendiente de publicación
+## 0.2.0 — 2026-12-10
 
 ### Juegos, partidas y Bank
 
