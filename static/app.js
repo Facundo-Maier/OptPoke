@@ -308,13 +308,28 @@ async function renderBank(){
   app.innerHTML=head('FECHA LÍMITE · 26 FEB 2027','Plan Pokémon Bank','Lista de tareas por juego. Podés gestionar tareas exclusivas de Bank o vincularlas explícitamente con tu Pokédex.')+
     `<div class="stat-grid">${stat('Ejemplares en HOME',summary.bank.done,summary.bank.total,'De los ejemplares planificados')}${stat('Tareas completadas',data.items.filter(x=>x.in_home>=x.required).length,data.items.length,'Por Pokémon y juego')}${stat('Tareas pendientes',summary.bank.open_tasks,data.items.length,'Se muestran sin completar')}</div>
     <div class="toolbar"><div class="toolbar-left"><button class="btn btn-primary" id="bank-new-task" type="button">+ Agregar tarea</button>${unassigned.length?`<button class="btn" id="bank-assign-save" type="button">Asignar tareas sin partida (${nf.format(unassigned.length)})</button>`:''}<select id="bank-game" class="control select" aria-label="Filtrar por juego"><option value="">Todos los juegos</option>${data.games.map(x=>`<option value="${html(x.game)}">${html(x.game)}</option>`).join('')}</select>
-    <select id="bank-save-filter" class="control select" aria-label="Filtrar por partida"><option value="">Todas las partidas</option><option value="0">Sin partida asignada</option>${state.bankSaves.map(p=>`<option value="${p.id}">${html(p.game)} · ${html(p.name)}</option>`).join('')}</select>
+    <select id="bank-save-filter" class="control select" aria-label="Filtrar por partida"></select>
     <label class="switch"><input id="bank-show-all" type="checkbox" ${state.bankAll?'checked':''}> Mostrar completadas</label></div></div>
     <div id="bank-table"></div><div class="notice"><strong>Bank es una lista de tareas:</strong> una tarea sin vínculo no cambia la Dex. En tareas vinculadas, transferir ejemplares a HOME actualiza la colección únicamente con OT propio o, si son ajenos, cuando el objetivo esté marcado «No obtenible con mi OT». Las cantidades se concilian sin duplicar al guardar y nunca se suman por capturar.</div>`;
-  $('#bank-game').value=state.bankGame;
-  $('#bank-game').addEventListener('change',e=>{state.bankGame=e.target.value;state.bankSaveFilter='';$('#bank-save-filter').value='';loadBankTable()});
-  $('#bank-save-filter').value=state.bankSaveFilter;
-  $('#bank-save-filter').addEventListener('change',e=>{state.bankSaveFilter=e.target.value;loadBankTable()});
+  const gameFilter=$('#bank-game'),saveFilter=$('#bank-save-filter');
+  function renderSaveFilter(){
+    const saves=state.bankSaves.filter(save=>!state.bankGame||save.game===state.bankGame);
+    if(state.bankSaveFilter!=='0'&&!saves.some(save=>String(save.id)===state.bankSaveFilter)){
+      state.bankSaveFilter='';
+    }
+    saveFilter.innerHTML='<option value="">Todas las partidas</option><option value="0">Sin partida asignada</option>'+
+      saves.map(save=>`<option value="${save.id}">${html(save.game)} · ${html(save.name)}</option>`).join('');
+    saveFilter.value=state.bankSaveFilter;
+  }
+  gameFilter.value=state.bankGame;
+  renderSaveFilter();
+  gameFilter.addEventListener('change',e=>{
+    state.bankGame=e.target.value;
+    state.bankSaveFilter='';
+    renderSaveFilter();
+    loadBankTable();
+  });
+  saveFilter.addEventListener('change',e=>{state.bankSaveFilter=e.target.value;loadBankTable()});
   $('#bank-show-all').addEventListener('change',e=>{state.bankAll=e.target.checked;loadBankTable()});
   $('#bank-new-task').addEventListener('click',()=>openBankTask());
   $('#bank-assign-save')?.addEventListener('click',()=>openBankSaveAssignment(unassigned));
