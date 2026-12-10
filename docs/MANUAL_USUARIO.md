@@ -1,6 +1,6 @@
-# Manual de uso — Opt. Poke (rama develop)
+# Manual de uso — Opt. Poke v0.2
 
-Esta guía describe las funciones presentes en `develop`. La versión publicada v0.1.99 puede tener una interfaz y funciones distintas. La aplicación guarda el progreso en SQLite local; no lee partidas ni Pokémon HOME.
+La aplicación guarda en SQLite local el progreso que registrás. Las partidas representan tus perfiles de juego y las transferencias a Pokémon HOME se cargan manualmente.
 
 ## Juegos y partidas
 
@@ -18,7 +18,7 @@ Cada objetivo registra una cantidad deseada y cuántos ejemplares están **En HO
 
 ## Tareas Bank y progreso de la Pokédex
 
-**Plan Bank** es una lista editable de tareas. Cada tarea registra requeridos, capturados y transferidos a HOME, con la relación `0 ≤ En HOME ≤ capturados ≤ requeridos`. Se puede filtrar por juego, partida y tareas pendientes; eliminar una tarea requiere confirmación.
+**Plan Bank** es una lista editable de tareas. Cada tarea registra requeridos, capturados y transferidos a HOME, con la relación `0 ≤ En HOME ≤ capturados ≤ requeridos`. Podés filtrar por juego, partida y estado. Si elegís un juego, el selector de partidas muestra las de ese juego y conserva la opción **Sin partida asignada**. Cambiar de juego limpia el filtro de partida.
 
 Una tarea puede quedar **Solo Bank** o vincularse explícitamente a un objetivo existente de Shiny o Living Dex. El vínculo por sí solo no suma progreso. Una transferencia declarada **En HOME** en Bank se acredita en la Pokédex cuando la tarea está vinculada y el OT de la tarea es:
 

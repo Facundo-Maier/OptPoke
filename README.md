@@ -2,7 +2,7 @@
 
 Organizador local de Living Shiny Dex, objetivos Bank y cacerías.
 Python 3.11+ y navegador; FastAPI, SQLite y JavaScript sin compilación.
-Versión pública: **v0.1.99**. La rama `develop` contiene funciones en desarrollo para v0.2, en particular Bank y juegos/partidas; Cacerías y Comparador todavía no se presentan como funciones completas. Consultá el [manual de uso de develop](docs/MANUAL_USUARIO.md) para las reglas actuales.
+La última versión publicada es **v0.1.99**. **v0.2.0** reúne la gestión de juegos, partidas y tareas Bank, y la conciliación de transferencias declaradas con el progreso de la Pokédex. Los hitos para cacerías avanzadas y el comparador figuran en el [roadmap](docs/ROADMAP.md).
 
 ## Instalación
 
@@ -57,8 +57,6 @@ La [guía de auditoría](docs/SPRITES.md) explica cómo revisar las formas y có
 ## Flujo de ramas
 
 Los cambios se implementan en **ramas nuevas creadas desde `develop`** y se proponen mediante PR hacia `develop`, con pruebas en la propia rama. Solo se integra `develop` en `main` para una versión probada y destinada a publicación; ver [Releases](docs/RELEASING.md).
-
-La rama `develop` ya permite gestionar tareas Bank y partidas y conciliar transferencias elegibles con el progreso de la Pokédex. El control del menú está fijo en el borde izquierdo. Consultá las reglas de uso en el [manual](docs/MANUAL_USUARIO.md) y el estado de cada hito en el [roadmap](docs/ROADMAP.md).
 
 ## Desarrollo
 

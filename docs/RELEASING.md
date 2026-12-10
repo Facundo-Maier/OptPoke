@@ -10,7 +10,7 @@ Usamos versiones tipo SemVer: MAJOR para incompatibilidades de contratos estable
 
 1. Crear una rama `feat/...`, `fix/...` o `chore/...` desde `develop`, implementar cambios y ejecutar las pruebas documentadas en [README](../README.md).
 2. Probar el cambio en su propia rama y abrir un Pull Request hacia `develop`. Revisar el diff (en particular privacidad/licencias), la interfaz cuando corresponda y GitHub Actions antes de integrar.
-3. Para una versión nueva, actualizar número de versión de proyecto/interfaz/API y `CHANGELOG.md` mediante PR hacia `develop`.
+3. Para una versión nueva, actualizar `pyproject.toml`, la versión de la API en `app/main.py`, la versión visible en `static/index.html` y la entrada en `CHANGELOG.md` mediante PR hacia `develop`. Al preparar el PR de publicación, revisar la fecha del historial y la versión publicada que indica el README.
 4. Probar los cambios integrados en `develop` y abrir una PR de `develop` hacia `main`. Mergear únicamente la versión ya probada, con CI aprobado. Conservar la historia usando merge commit para esta PR entre ramas permanentes. **Esto no crea automáticamente una nueva release**.
 5. Una vez en `main`, crear y subir una **etiqueta anotada nueva** (sin reutilizar las existentes):
 
