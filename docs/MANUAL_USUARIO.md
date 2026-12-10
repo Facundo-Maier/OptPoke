@@ -20,8 +20,6 @@ Cada objetivo registra una cantidad deseada y cuántos ejemplares están **En HO
 
 **Plan Bank** es una lista editable de tareas. Cada tarea registra requeridos, capturados y transferidos a HOME, con la relación `0 ≤ En HOME ≤ capturados ≤ requeridos`. Podés filtrar por juego, partida y estado. Si elegís un juego, el selector de partidas muestra las de ese juego y conserva la opción **Sin partida asignada**. Cambiar de juego limpia el filtro de partida.
 
-En los formularios de creación, edición y asignación, el clic fuera y Escape conservan el formulario abierto. Usá **Cancelar** o la **X** para descartarlo. Guardar o confirmar una asignación cierra el formulario cuando la operación termina correctamente. Eliminar una tarea requiere confirmación.
-
 Una tarea puede quedar **Solo Bank** o vincularse explícitamente a un objetivo existente de Shiny o Living Dex. El vínculo por sí solo no suma progreso. Una transferencia declarada **En HOME** en Bank se acredita en la Pokédex cuando la tarea está vinculada y el OT de la tarea es:
 
 - **Propio**; o
