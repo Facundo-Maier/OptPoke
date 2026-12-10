@@ -1,19 +1,24 @@
-## Sin publicar
+# Historial de cambios
 
-- Corregidas cuatro rutas de sprites detectadas por la auditoría local: Deerling (Fall), Sawsbuck (Fall), Dudunsparce (3 Segment) shiny y Pikachu World Cap normal.
-- Alias ajustados a los nombres reales de Showdown (`autumn`, `threesegment`) y respaldo HOME exacto para World Cap. Se conserva la prohibición de usar un render normal en la Shiny Dex.
-- Alias adicionales para Unown A, Oricorio Baile y Minior Red Core (forma base en Showdown), correspondientes a 5 registros con 404 y uno aún sin comprobar de la segunda auditoría.
-- Cinco pruebas de regresión nuevas; sin cambios en SQLite, progresos ni caché existente.
+## 0.2.0 — 2026-12-10
 
+### Juegos, partidas y Bank
 
-- Auditoría reproducible de sprites: inventario offline de caché, pruebas de regresión y comprobación online opcional con límite explícito.
-- Guía `docs/SPRITES.md` y actualización de README, arquitectura, roadmap e instrucciones de releases para el estado publicado v0.1.99.
-- Sin cambios de base de datos, API, sprites descargados ni progreso personal.
+- Catálogo de juegos ordenado por generación, disponibilidad por juego y varias partidas con Shiny Charm independiente.
+- Tareas Bank editables con juego obligatorio y partida opcional, incluso para juegos aún no disponibles. Las tareas sin partida se pueden asignar en bloque a una partida del mismo juego, con confirmación y conservando su progreso.
+- El filtro de partidas sigue al juego seleccionado. Los formularios Bank conservan el borrador al hacer clic fuera o pulsar Escape.
 
+### Pokédex, HOME e importación
 
-- Demo ficticia temporal y aislada del progreso personal.
-- CI ampliado y releases en borrador con etiquetas SemVer y checksums.
-- Licencia MIT, atribuciones y copia pública sin respaldos ni capturas heredadas.
+- Las tareas pueden ser Solo Bank o tener un vínculo reversible con Shiny o Living Dex. Las transferencias declaradas con OT elegible aportan a HOME sin duplicarse y se recalculan al corregir, desvincular o borrar la tarea.
+- La disponibilidad con OT propio, la marca NOT y el OT de la tarea se registran por separado. EVO identifica la evolución pendiente y se retira al completar el objetivo.
+- La importación AustinJohn muestra una vista previa antes de aplicar los estados HOME y EVO del Excel a las filas reconocidas. NOT conserva su significado independiente.
+- Migraciones aditivas de SQLite y restauración de respaldos JSON anteriores. Las tareas antiguas conservan sus datos sin acreditaciones retroactivas.
+
+### Navegación y sprites
+
+- Menú lateral plegable con control fijo y buscador compacto con paginación en la cabecera. El filtro Dex por disponibilidad de juegos aparece deshabilitado hasta contar con datos verificados.
+- Auditoría reproducible de sprites en modo local, corrección de alias para formas especiales y marcadores para formas sin imagen exacta. Ver la [guía de sprites](docs/SPRITES.md).
 
 ## 0.1.99 — 2026-11-13
 
@@ -38,8 +43,6 @@
 - `0` significa al menos un ejemplar: no completa automáticamente objetivos de varias copias. `1` puede preservar progreso local o restablecer a pendiente si se elige explícitamente el modo de igualación.
 - Ningún progreso personal se incluye en el código publicable. No se modifica el Excel original ni las tareas Bank y cacerías.
 - Pruebas de interpretación NOT, preservación de cantidades y particularidades de formas; documentación y capturas actualizadas.
-
-# Historial de cambios
 
 ## 0.1.8 — 2026-11-12
 
@@ -152,3 +155,4 @@
 - Importación de progreso real desde Google Sheets.
 - Sprites alternativos por forma y comparador verificado de métodos.
 - Reconciliación de tareas Bank con objetivos de colección.
+

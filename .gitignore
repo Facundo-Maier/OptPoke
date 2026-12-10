@@ -3,7 +3,7 @@
 *.db-shm
 *.db-wal
 private_imports/
-backups/
+/backups/
 .env
 # Python
 __pycache__/
@@ -16,7 +16,7 @@ node_modules/
 .DS_Store
 
 # Persistent media cache (normally under ~/.optpoke/)
-sprites/
+/sprites/
 .optpoke/
 
 # Imports, exports and build artifacts

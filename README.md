@@ -2,15 +2,14 @@
 
 Organizador local de Living Shiny Dex, objetivos Bank y cacerías.
 Python 3.11+ y navegador; FastAPI, SQLite y JavaScript sin compilación.
-Versión de desarrollo: **0.1.99**. Shiny Dex y Living Dex son las secciones
-funcionales verificadas. Bank, Cacerías, Comparador y otras herramientas son
-provisionales: contienen bases de implementación o placeholders y todavía
-no se presentan como funciones completas.
+Esta entrega corresponde a **v0.2.0**; consultá [Releases](https://github.com/Facundo-Maier/OptPoke/releases) para ver las versiones publicadas. **v0.2.0** reúne la gestión de juegos, partidas y tareas Bank, y la conciliación de transferencias declaradas con el progreso de la Pokédex. Los hitos para cacerías avanzadas y el comparador figuran en el [roadmap](docs/ROADMAP.md).
 
 ## Instalación
 
+La instalación para uso habitual sigue `main`, donde se integran las versiones probadas. `develop` contiene el trabajo para próximas versiones.
+
 ```bash
-git clone https://github.com/Facundo-Maier/OptPoke.git
+git clone --branch main https://github.com/Facundo-Maier/OptPoke.git
 cd OptPoke
 python3 -m venv .venv
 source .venv/bin/activate
@@ -41,14 +40,9 @@ en una sesión que se vaya a mostrar a otras personas.
 
 ## Progreso y actualización
 
-Importación XLSX desde Configuración, con vista previa y confirmación separada
-para Shiny y Living. `NOT` indica OT ajeno, no captura; `EVO` se advierte y omite.
-La exportación JSON permite respaldar progreso; restaurar reemplaza los datos.
-Guardá los respaldos y Excel fuera del repositorio.
+La importación XLSX se hace desde Configuración, con vista previa y confirmación independientes para Shiny y Living. La exportación JSON permite hacer copias de seguridad; restaurar **reemplaza** el progreso actual. El [manual de uso](docs/MANUAL_USUARIO.md) explica HOME, EVO, OT, tareas Bank y partidas. Guardá respaldos y Excel fuera del repositorio.
 
-Para actualizar: detener el servidor, ejecutar `git pull --ff-only`, instalar
-`pip install -r requirements.txt` y volver a iniciarlo. No reemplazar la base ni
-restaurar un respaldo antiguo. Antes de actualizar, exportar un respaldo propio.
+Para actualizar la instalación de uso habitual: exportar un respaldo propio, detener el servidor y, desde `main`, ejecutar `git pull --ff-only origin main`, instalar `pip install -r requirements.txt` y volver a iniciarlo. Si ya trabajás en `develop` o en una rama de prueba, seguí el flujo de ramas indicado abajo.
 
 ## Auditoría de sprites (opcional)
 
@@ -61,6 +55,10 @@ node scripts/auditar_sprites.cjs --solo-especiales
 Se generan informes CSV/JSON en `reportes_sprites/` (ignorados por Git).
 `sin_comprobar` significa que todavía no se consultó una fuente, **no** que falte el sprite. Un archivo cacheado tampoco garantiza que su variante o color sea correcto.
 La [guía de auditoría](docs/SPRITES.md) explica cómo revisar las formas y cómo ejecutar comprobaciones externas opcionales y limitadas mediante el servidor local.
+
+## Flujo de ramas
+
+Los cambios se implementan en **ramas nuevas creadas desde `develop`** y se proponen mediante PR hacia `develop`, con pruebas en la propia rama. Solo se integra `develop` en `main` para una versión probada y destinada a publicación; ver [Releases](docs/RELEASING.md).
 
 ## Desarrollo
 
@@ -78,9 +76,10 @@ No hay bundle frontend que compilar: HTML, CSS y JS se sirven directamente.
 
 ## Publicación y licencia
 
-- [Proceso de releases y SemVer](docs/RELEASING.md)
+- [Guía para preparar y publicar versiones](docs/RELEASING.md)
 - [Cambios](CHANGELOG.md) y [roadmap](docs/ROADMAP.md)
 - Código propio: **MIT**, Copyright (c) 2026 Facundo Maier. Conservar LICENSE.
 - [Atribuciones y condiciones de terceros](THIRD_PARTY_NOTICES.md).
 
 Las distribuciones no incluyen bases personales, respaldos, Excel ni sprites.
+

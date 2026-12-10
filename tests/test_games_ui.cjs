@@ -1,0 +1,85 @@
+'use strict';
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const root = path.join(__dirname,'..');
+const js=fs.readFileSync(path.join(root,'static/app.js'),'utf8');
+const html=fs.readFileSync(path.join(root,'static/index.html'),'utf8');
+const css=fs.readFileSync(path.join(root,'static/styles.css'),'utf8');
+
+test('sidebar can open and collapse with an accessible persistent toggle',()=>{
+  assert.doesNotThrow(()=>new vm.Script(js));
+  assert.match(html,/id="sidebar-toggle"[^>]+aria-expanded="false"/);
+  assert.match(html,/class="sidebar-toggle sidebar-edge-toggle"/);
+  assert.match(css,/\.sidebar-edge-toggle\{[\s\S]*position:fixed/);
+  const header=html.split('<header class="topbar">',2)[1].split('</header>',1)[0];
+  assert.doesNotMatch(header,/sidebar-toggle/);
+  assert.match(html,/id="app-shell"/);
+  assert.match(html,/data-page="games"/);
+  assert.match(js,/function setSidebar\(open\)/);
+  assert.match(js,/sidebar\.inert=!open/);
+  assert.match(css,/sidebar-collapsed \.sidebar/);
+});
+test('games manage separate save profiles and Bank selects them',()=>{
+  assert.match(js,/async function renderGames\(\)/);
+  assert.match(js,/function openGameSave\(game,save=null\)/);
+  assert.match(js,/\/api\/game-saves/);
+  assert.match(js,/id="bt-save"/);
+  assert.match(js,/game,save_id:selectedSave\?\.id\|\|null/);
+  assert.match(js,/id="bt-game"/);
+  assert.match(js,/Sin partida asignada/);
+});
+
+test('both Dex views expose a clearly disabled games filter placeholder',()=>{
+  assert.match(js,/id="dex-available-games-only" type="checkbox" disabled/);
+  assert.match(js,/Solo mostrar Pokémon obtenibles en mis juegos/);
+  assert.match(js,/Próximamente · filtro sin implementar/);
+  assert.doesNotMatch(js,/new URLSearchParams\([^)]*available_games_only/);
+});
+
+test('Bank updates save options on initial render and when changing games',async()=>{
+  const elements=new Map();
+  const $=id=>{
+    if(!elements.has(id))elements.set(id,{addEventListener(type,handler){this[type]=handler;}});
+    return elements.get(id);
+  };
+  const state={bankGame:'Cristal',bankSaveFilter:'2'};
+  const responses={
+    '/api/bank?pending=false':{items:[],games:[{game:'Cristal'},{game:'Esmeralda'}]},
+    '/api/overview':{bank:{}},
+    '/api/game-saves':{items:[
+      {id:1,game:'Cristal',name:'Partida A'},
+      {id:2,game:'Esmeralda',name:'Partida B'},
+    ]},
+    '/api/games':[],
+  };
+  const filters=[];
+  const context=vm.createContext({
+    $,state,app:{},html:String,head:()=>'',stat:()=>'',
+    request:async url=>responses[url],
+    loadBankTable:()=>filters.push([state.bankGame,state.bankSaveFilter]),
+  });
+  vm.runInContext(js.slice(js.indexOf('async function renderBank()'),js.indexOf('function openBankSaveAssignment(')),context);
+  await context.renderBank();
+
+  const saves=$('#bank-save-filter');
+  assert.match(saves.innerHTML,/Todas las partidas/);
+  assert.match(saves.innerHTML,/Sin partida asignada/);
+  assert.match(saves.innerHTML,/Partida A/);
+  assert.doesNotMatch(saves.innerHTML,/Partida B/);
+  assert.deepEqual(filters.at(-1),['Cristal','']);
+
+  saves.change({target:{value:'1'}});
+  assert.deepEqual(filters.at(-1),['Cristal','1']);
+  $('#bank-game').change({target:{value:'Esmeralda'}});
+  assert.doesNotMatch(saves.innerHTML,/Partida A/);
+  assert.match(saves.innerHTML,/Partida B/);
+  assert.equal(saves.value,'');
+  assert.deepEqual(filters.at(-1),['Esmeralda','']);
+
+  $('#bank-game').change({target:{value:''}});
+  assert.match(saves.innerHTML,/Partida A/);
+  assert.match(saves.innerHTML,/Partida B/);
+});

@@ -1,5 +1,10 @@
 from app.db import connect
 from app import importers
+from app.imports import legacy
+
+
+def test_old_legacy_import_path_is_the_same_module():
+    assert importers is legacy
 
 
 def test_bank_import_synthetic(local_data, monkeypatch, tmp_path):

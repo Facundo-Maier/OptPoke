@@ -1,7 +1,49 @@
 """Regressions for interpreting AustinJohn LITE statuses and safe imports."""
 import hashlib
+import sqlite3
+import pytest
 from app.db import connect
 from app.austin_import import _status, _lookup_key, build_austin_plan, apply_austin_plan
+
+
+def test_old_austin_import_path_is_the_same_module():
+    from app import austin_import
+    from app.imports import austin
+    assert austin_import is austin
+
+
+def test_austin_apply_rolls_back_all_changes_on_failure(local_data):
+    with connect() as db:
+        goal_id = db.execute("SELECT id FROM goals WHERE form_key='bulbasaur' AND shiny=0").fetchone()[0]
+    plan = {"changes": [
+        {"goal_id": goal_id, "updates": {"in_home": 1}},
+        {"goal_id": goal_id, "updates": {"invalid_column": 1}},
+    ], "counts": {}, "warnings_total": 0}
+    with pytest.raises(sqlite3.OperationalError):
+        apply_austin_plan(plan)
+    with connect() as db:
+        row = db.execute("SELECT in_home,manual_home FROM goals WHERE id=?", (goal_id,)).fetchone()
+    assert tuple(row) == (0, 0)
+
+
+def test_austin_apply_reverts_credit_floor_on_late_failure(client):
+    """New Excel baselines and Bank credit resets roll back together."""
+    with connect() as db:
+        target = db.execute("SELECT id FROM goals WHERE form_key='bulbasaur' AND shiny=0").fetchone()[0]
+    task = client.post('/api/bank', json={
+        'game': 'Crystal', 'pokemon': 'Bulbasaur', 'shiny': False,
+        'goal_id': target, 'required': 1, 'caught': 1, 'in_home': 1,
+        'ot_origin': 'own'}).json()
+    plan = {'home_rows': [(target, 0)], 'changes': [
+        {'goal_id': target, 'updates': {'invalid_column': 1}}],
+        'counts': {}, 'warnings_total': 0}
+    with pytest.raises(sqlite3.OperationalError):
+        apply_austin_plan(plan)
+    with connect() as db:
+        row = db.execute('SELECT synced_home,imported_home_floor FROM bank_tasks WHERE id=?',
+                         (task['id'],)).fetchone()
+        assert tuple(row) == (1, 0)
+        assert db.execute('SELECT in_home FROM goals WHERE id=?', (target,)).fetchone()[0] == 1
 
 
 def test_not_means_no_ot_not_obtained(monkeypatch, local_data):
@@ -30,14 +72,14 @@ def test_not_means_no_ot_not_obtained(monkeypatch, local_data):
     plan=build_austin_plan(b'valid-byte-fixture',mode='merge')
     austin=next(x for x in plan['changes'] if x['goal_id']==shiny['id'])
     assert austin['updates']=={'ot_exception':1}
-    assert not any(x['goal_id']==second['id'] for x in plan['changes'])
+    assert next(x for x in plan['changes'] if x['goal_id']==second['id'])['after_home'] == 0
     apply_austin_plan(plan)
     with connect() as db:
         a=db.execute('SELECT in_home,ot_exception FROM goals WHERE id=?',(shiny['id'],)).fetchone()
         b=db.execute('SELECT in_home FROM goals WHERE id=?',(normal['id'],)).fetchone()
         c=db.execute('SELECT in_home FROM goals WHERE id=?',(second['id'],)).fetchone()
     assert (a['in_home'],a['ot_exception'])==(0,1)
-    assert b['in_home']==1 and c['in_home']==1
+    assert b['in_home']==1 and c['in_home']==0
 
 
 def _first_forms(n):
@@ -83,12 +125,12 @@ def test_pumpkaboo_suffix_drift_does_not_corrupt_forms(local_data):
 
 
 def test_austin_api_requires_matching_preview_digest(client, monkeypatch):
-    from app import main
+    from app.imports import routes
     # Test HTTP behavior independently from workbook contents.
     def make_plan(content, mode, source=None):
         return {'digest':hashlib.sha256(content).hexdigest(),'mode':mode,
                 'counts':{'matched':2496,'changed':0},'changes':[],'warnings':[],'warnings_total':0}
-    monkeypatch.setattr(main,'build_austin_plan',make_plan)
+    monkeypatch.setattr(routes,'build_austin_plan',make_plan)
     response=client.post('/api/austin/preview',content=b'demo')
     assert response.status_code==200
     assert client.post('/api/austin/apply?digest=bad',content=b'demo').status_code==409
@@ -113,3 +155,41 @@ def test_austin_zero_adds_only_one_copy_even_when_target_is_three(monkeypatch,lo
     with connect() as db:
         rec=db.execute('SELECT target,in_home FROM goals WHERE id=?',(g['id'],)).fetchone()
     assert (rec['target'],rec['in_home'])==(3,1)
+
+
+def test_unchanged_excel_row_still_establishes_home_baseline(monkeypatch, local_data):
+    """The apply plan must record matched HOME rows even with no visible delta."""
+    from app import austin_import
+    rows = [{'H': f['species'], 'I': str(f['dex_number']), 'J': '1',
+             'V': f['form_key'], 'L': f['form_name'] or ''} for f in _first_forms(150)]
+    monkeypatch.setattr(austin_import, 'read_sheets', lambda *_: {'LivingFormLITE': rows})
+    monkeypatch.setattr(austin_import, 'list_sheet_names', lambda *_: {'LivingFormLITE'})
+    with connect() as db:
+        target = db.execute("SELECT id FROM goals WHERE form_key='bulbasaur' AND shiny=0").fetchone()[0]
+    plan = build_austin_plan(b'valid-sheet', source='normal')
+    assert not any(change['goal_id'] == target for change in plan['changes'])
+    assert (target, 0) in plan['home_rows']
+
+
+def test_preview_discloses_bank_credit_replaced_by_unchanged_excel(monkeypatch, client):
+    """The preview reports absorbed Bank contributions despite no Dex delta."""
+    from app import austin_import
+    rows = [{'H': f['species'], 'I': str(f['dex_number']), 'J': '1',
+             'V': f['form_key'], 'L': f['form_name'] or ''} for f in _first_forms(150)]
+    rows[0]['J'] = '0'
+    monkeypatch.setattr(austin_import, 'read_sheets', lambda *_: {'LivingFormLITE': rows})
+    monkeypatch.setattr(austin_import, 'list_sheet_names', lambda *_: {'LivingFormLITE'})
+    with connect() as db:
+        target = db.execute("SELECT id FROM goals WHERE form_key='bulbasaur' AND shiny=0").fetchone()[0]
+    response = client.post('/api/bank', json={
+        'game': 'Crystal', 'pokemon': 'Bulbasaur', 'shiny': False,
+        'required': 1, 'caught': 1, 'in_home': 1, 'ot_origin': 'own',
+        'goal_id': target})
+    assert response.status_code == 201
+    plan = build_austin_plan(b'valid-sheet', source='normal')
+    assert not any(change['goal_id'] == target for change in plan['changes'])
+    assert plan['counts']['bank_credits_replaced'] == 1
+    apply_austin_plan(plan)
+    assert client.get('/api/goals?kind=normal&search=Bulbasaur').json()['items'][0]['in_home'] == 1
+    assert client.patch(f"/api/bank/{response.json()['id']}", json={'comments': 'Solo nota'}).json()['synced_home'] == 0
+

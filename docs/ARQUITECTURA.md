@@ -1,127 +1,40 @@
-# Arquitectura — Opt. Poke v0.1.99
+# Estructura técnica actual — Opt. Poke
 
-## Principios
+Este documento describe cómo está organizado `develop` actualmente. La [arquitectura propuesta](ARQUITECTURA_PROPUESTA.md) se revisa por separado; las decisiones de producto pendientes viven en [ROADMAP.md](ROADMAP.md) y las instrucciones de uso en [MANUAL_USUARIO.md](MANUAL_USUARIO.md).
 
-- **Local primero:** FastAPI y SQLite; no necesita cuentas ni servicios en la nube. Las imágenes se cachean en disco en `~/.optpoke/sprites/`.
-- **Datos personales aislados:** SQLite vive en `~/.optpoke`, fuera del repositorio.
-- **Catálogo vs. progreso:** la lista de especies/formas es una referencia; los objetivos guardan cantidades y estado.
-- **HOME como estado de finalización:** estar capturado no equivale a completar una transferencia de Bank.
-- **Importaciones no destructivas:** se evita importar dos veces el mismo archivo mediante hash, y el catálogo se inicializa con `INSERT OR IGNORE`.
-- **No inventar datos:** el candado de shiny permanece «sin verificar» hasta tener una verificación fiable; no se muestran tiempos ni métodos no comprobados.
+## Recorrido de los datos
 
-## Diagrama de entidades (simplificado)
+El navegador carga HTML, CSS y JavaScript desde el servidor local FastAPI. La interfaz llama a `/api/...`; el servidor valida las operaciones y guarda el progreso en SQLite. El catálogo versionado se lee desde `data/` y se incorpora sin sobrescribir los objetivos personales. Las imágenes se solicitan bajo demanda a fuentes permitidas y se guardan en una caché local.
 
-```mermaid
-erDiagram
-  POKEMON_FORMS ||--o{ GOALS : define
-  BANK_GAME_STATUS ||--o{ BANK_TASKS : agrupa
-  HUNTS ||--o{ HUNT_PHASES : registra
-  POKEMON_FORMS {
-    string form_key PK
-    int dex_number
-    string species
-    string form_name
-  }
-  GOALS {
-    int id PK
-    string form_key FK
-    boolean shiny
-    int target
-    int in_home
-    string obtainability
-  }
-  BANK_TASKS {
-    int id PK
-    string game FK
-    string pokemon
-    int required
-    int caught
-    int in_home
-  }
-  HUNTS {
-    int id PK
-    string pokemon
-    string method
-    float probability
-    int attempts
-    string status
-  }
-```
+No hay cuentas ni sincronización con servicios externos. La base SQLite y la caché viven en `~/.optpoke/` o en `OPTPOKE_DATA_DIR`, fuera del repositorio. `app/demo.py` usa una carpeta temporal separada de los datos personales.
 
-## Código
+## Responsabilidades actuales
 
-| Directorio | Responsabilidad |
+| Ruta | Responsabilidad |
 | --- | --- |
-| `app/db.py` | Esquema SQLite y catálogo inicial |
-| `app/sprite_cache.py` | Descarga autorizada bajo demanda, caché persistente, ausencias y modo offline |
-| `app/main.py` | API HTTP, validaciones y persistencia |
-| `app/math_utils.py` | Fórmulas de probabilidades |
-| `app/xlsx.py` | Lector *solo lectura* de `.xlsx/.xlsm` |
-| `app/importers.py` | Migradores originales Bank y ShinyHunts |
-| `app/cli.py` | Importación inicial |
-| `static/` | UI responsiva (sin compilación de frontend) |
-| `data/catalog.json` | Catálogo factual inicial derivado de las dos hojas LITE |
-| `tests/` | Pruebas automatizadas |
+| `app/main.py` | Inicializa FastAPI y SQLite, registra rutas y sirve el HTML inicial. |
+| `app/dex/routes.py`, `service.py`, `repository.py` | API de objetivos y resumen, ediciones transaccionales de Pokédex y consultas SQLite. El resumen reúne también contadores Bank y cacerías. |
+| `app/bank/routes.py`, `task_service.py`, `repository.py`, `link_validation.py`, `home_reconciliation.py` | API Bank, operaciones transaccionales, consultas SQLite, validación de vínculos y conciliación de créditos Bank → HOME. |
+| `app/hunts/routes.py`, `service.py`, `repository.py`, `probability.py` | API de cacerías, operaciones transaccionales, consultas SQLite y probabilidad acumulada. |
+| `app/math_utils.py` | Importación de compatibilidad para el cálculo de probabilidad trasladado a cacerías. |
+| `app/games/routes.py`, `service.py`, `repository.py`, `order.py` | API de juegos y partidas, operaciones transaccionales, persistencia y orden del catálogo compartido con Bank. |
+| `app/storage/connection.py`, `schema.py`, `migrations.py`, `catalog_seed.py` | Conexión y transacciones SQLite; esquema inicial; migraciones aditivas; catálogo, juegos y bloqueos iniciales. |
+| `app/db.py` | Importaciones de compatibilidad para el código y las pruebas que todavía usan el módulo original. |
+| `app/imports/routes.py`, `austin.py`, `legacy.py`, `xlsx_reader.py` | Vista previa y aplicación AustinJohn, importaciones iniciales de Bank/cacerías y lectura XLSX sin ejecutar fórmulas. |
+| `app/backups/routes.py`, `json_backup.py` | API de exportación/restauración JSON v1, validación de respaldos antiguos y reemplazo transaccional del progreso. |
+| `app/austin_import.py`, `app/importers.py`, `app/xlsx.py` | Alias de compatibilidad para las rutas de importación anteriores. |
+| `app/cli.py` | Punto de entrada de importaciones iniciales; carga los importadores históricos desde `app/imports/`. |
+| `app/bank_links.py` | Alias de compatibilidad para la normalización de vínculos trasladada a Bank. |
+| `app/sprites/routes.py`, `cache.py` | API de imágenes y variedades; validación de fuentes, descarga bajo demanda, caché y modo sin conexión. |
+| `app/sprite_cache.py` | Alias de compatibilidad para el módulo de caché trasladado a `app/sprites/`. |
+| `static/index.html`, `static/app.js`, `static/dex-list.js`, `static/sprites.js`, `static/styles.css` | Interfaz servida directamente; navegación, pantallas, lista Pokédex, resolución de sprites y estilos. |
+| `data/` | Catálogo factual y bloqueos shiny iniciales; no contiene el progreso del usuario. |
+| `tests/`, `scripts/`, `.github/workflows/` | Pruebas, auditoría de sprites, controles de publicación y automatización de CI/release. |
 
-## Detalles relevantes del catálogo original
+## Persistencia y compatibilidad
 
-- La plantilla actualizada tiene 1.214 entradas shiny y 1.284 normales (incluye Floette Eternal Flower). Las líneas «Gen N» son separadores, no Pokémon.
-- En la hoja shiny, **Hoopa Unbound** reutiliza erróneamente la clave `hoopa`. Se reconcilia contra la hoja normal usando número + nombre + forma, y se guarda con `hoopa-1`.
-- La fila shiny de **Ursaluna Bloodmoon** no muestra número en `Dex`. La referencia normal permite conservar su n.º 901.
-- El archivo combinado antiguo de AustinJohn no refleja el progreso vigente. Ahora se admiten las **dos exportaciones actualizadas y separadas**, cada una con su vista previa y confirmación.
-- La forma shiny «bloqueada» no se puede deducir solo de estar en la hoja shiny. Se guarda por ahora `unverified`, editable con candado manual.
+`app/storage/migrations.py` aplica migraciones aditivas al iniciar y conserva los datos de instalaciones anteriores. `app/backups/` exporta y restaura el progreso JSON; `app/imports/` separa la vista previa AustinJohn de la aplicación de cambios. Los aportes Bank → HOME se calculan al modificar tareas u objetivos vinculados; no se leen partidas ni Pokémon HOME. Un Excel aplicado fija la base HOME de cada fila reconocida, incluso si su valor visible no cambia; `imported_home_floor` registra las transferencias de la tarea ya absorbidas por esa importación. Nuevas transferencias aportan solo el excedente. Las reglas visibles para el usuario se explican en el [manual](MANUAL_USUARIO.md).
 
-## Auditoría local de sprites (revisión previa a v0.2)
+## Límites estructurales actuales
 
-`scripts/auditar_sprites.cjs` utiliza las mismas funciones `spriteSources()` y `pokeApiVariety()` que la interfaz, y reconstruye las rutas de caché mediante hashes SHA-256 compatibles con `app/sprite_cache.py`. No cambia el esquema SQLite ni descarga imágenes por defecto. Los informes `reportes_sprites/` se excluyen de Git. La [guía](SPRITES.md) distingue imágenes cacheadas, fuentes aún no probadas, 404 y validación visual pendiente.
-
-## Decisiones futuras
-
-1. Vincular automáticamente cada tarea Bank con `form_key` y con ejemplares concretos.
-2. Definir la semántica de `EVO` en las exportaciones de AustinJohn; hasta entonces se informa y omite sin tocar el objetivo.
-3. Completar los sprites de formas que no tienen una imagen correcta y, cuando sea necesario, revisar los registros de ausencia guardados.
-4. Crear catálogo versionado de juegos, métodos, probabilidades, restricciones de OT y fuentes verificables.
-5. Añadir perfiles de partida y condiciones necesarias (Shiny Charm, cadenas, encuentros, etc.).
-6. Modelar la probabilidad variable por intento (SOS, cadenas) con modelos independientes.
-
-## Limitaciones conocidas de v0.1.99
-
-- Bank y Pokédex no se sincronizan aún de manera automática porque no existe correspondencia revisada entre sus registros.
-- El comparador está reservado para una versión futura y no calcula el «mejor método» todavía.
-- Las imágenes de formas especiales necesitan mapeo exacto; se muestra un marcador para no confundirlas con la forma base.
-- El cálculo acumulado actual asume intentos independientes con probabilidad fija.
-- Importar una nueva versión **modificada** del Excel Bank no actualiza ni elimina tareas ya importadas; debe hacerse como una migración validada.
-- El estado de Shiny Charm se guarda por juego, no por partida todavía.
-
-- Las fases sin número en un Excel se conservan como **fases sin intento conocido**; no se inventa una posición temporal.
-
-## Campo de OT (v0.1.6)
-
-La tabla `goals` incorpora `ot_exception INTEGER NOT NULL DEFAULT 0`. Es un indicador **manual** por objetivo `(form_key, shiny)`, no por especie global. No presupone si el Pokémon está capturado o transferido, ni afecta el estado `obtainability`. Al abrir una base v0.1.5, `initialize()` detecta el esquema previo y migra la columna sin sobrescribir registros. Los respaldos JSON antiguos pueden recuperarse sin esta columna y reciben el valor `0` al importarse.
-
-### Decisiones de presentación
-
-La Shiny Dex y Living Dex usan una superficie continua, sin scroll interno en el índice. La paleta inspira su combinación de grafito/verde en la Pokédex de Teselia de Negro/Blanco; el sitio no incluye archivos de interfaz o tipografías del juego. Las capturas son pruebas de la interfaz con datos ficticios y caché de sprites en modo offline.
-
-
-## Barra persistente de navegación (v0.1.7)
-
-El grupo `.dex-sticky-header` contiene el encabezado, resumen y filtros de ambas Pokédex. Usa CSS `position: sticky` en el scroll principal del documento, para mantener disponibles búsqueda/ordenación durante el recorrido sin crear un contenedor deslizante independiente. Los cambios de página desplazan las filas hasta debajo de esta barra. La lupa es un SVG inline `aria-hidden`, centrado mediante `top: 50%` y `translateY(-50%)`, por lo que no depende de la línea base de una fuente.
-
-## Panel izquierdo persistente (v0.1.8)
-
-El layout de la Pokédex mantiene la cabecera `dex-sticky-header` fuera de la cuadrícula. Dentro de `pokedex-shell`, la columna `dex-spotlight` se estira para abarcar el índice y su hijo `dex-spotlight-inner` utiliza `position: sticky`. La variable CSS `--dex-header-height` recibe la altura real desde `ResizeObserver` (conexión por vista, desconectada al cambiar de sección). Esto mantiene el panel debajo de la cabecera sin crear un segundo scroll; el índice sigue en el flujo normal del documento. El panel se oculta en anchos <=850 px, donde el índice recibe el ancho completo.
-
-## Importación AustinJohn (v0.1.99)
-
-El módulo `app/austin_import.py` procesa localmente las dos exportaciones XLSX separadas (Shiny y Living), con una previsualización y confirmación por colección.
-Solo utiliza las hojas `S-LivingFormLITE` y `LivingFormLITE`, validando forma y
-Pokédex nacional (no coordenadas). No ejecuta macros ni fórmulas. Se separan
-**previsualización** (sin escrituras) y **aplicación** (transacción SQLite).
-La aplicación requiere SHA-256 coincidente para evitar aplicar otro archivo.
-El valor `NOT` de la columna de progreso significa **No OT**; activa el indicador
-`ot_exception` y nunca modifica `in_home`. La celda 0 aporta al menos una copia,
-no implica completar objetivos con `target > 1`. El modo por defecto no borra
-progreso previamente marcado; el modo explícito de igualación puede establecer
-`in_home = 0` ante una celda 1. Se rechazan hojas sin reconocimientos suficientes
-y se muestran advertencias y diferencias antes de cualquier cambio.
+`static/app.js` concentra la mayoría de las pantallas; `static/styles.css` reúne estilos base y ajustes posteriores. Algunos módulos aún importan `app/db.py` como alias de compatibilidad. El resumen de `app/dex/repository.py` consulta tablas de otras funciones y podrá delegarlas cuando se extraigan sus lecturas. Este documento registra el estado presente.

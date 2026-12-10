@@ -1,12 +1,27 @@
 'use strict';
 const $ = (selector, root=document) => root.querySelector(selector);
 const app = $('#app');
-const state = {page:'shiny',search:'',status:'all',sort:'dex',offset:0,limit:72,bankGame:'',bankAll:false,selectedGoalId:null,dexRequestSeq:0};
+const state = {page:'shiny',search:'',status:'all',sort:'dex',offset:0,limit:72,bankGame:'',bankSaveFilter:'',bankAll:false,gameSearch:'',gamesOnlyActive:false,bankSaves:[],bankGamesCatalog:[],selectedGoalId:null,dexRequestSeq:0};
 const html = (x) => String(x??'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nf = new Intl.NumberFormat('es-UY');
 const percent = n => (Number(n)*100).toLocaleString('es-UY',{maximumFractionDigits:2}) + '%';
 let dexSpotlightObserver=null;
-const pages = {shiny:'Shiny Dex',normal:'Living Dex',bank:'Plan Bank',hunts:'Cacerías',compare:'Comparador',settings:'Configuración'};
+const pages = {shiny:'Shiny Dex',normal:'Living Dex',bank:'Plan Bank',games:'Juegos y partidas',hunts:'Cacerías',compare:'Comparador',settings:'Configuración'};
+
+const shell=$('#app-shell'),sidebar=$('#sidebar'),menuToggle=$('#sidebar-toggle');
+function setSidebar(open){
+  shell.classList.toggle('sidebar-collapsed',!open);
+  sidebar.inert=!open;
+  menuToggle.setAttribute('aria-expanded',String(open));
+  menuToggle.setAttribute('aria-label',open?'Cerrar menú':'Abrir menú');
+  try{localStorage.setItem('optpoke-menu-open',open?'1':'0');}catch(_){}
+}
+menuToggle.addEventListener('click',()=>setSidebar(shell.classList.contains('sidebar-collapsed')));
+$('#sidebar-backdrop').addEventListener('click',()=>setSidebar(false));
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!shell.classList.contains('sidebar-collapsed'))setSidebar(false);});
+let remembered=false;
+try{remembered=localStorage.getItem('optpoke-menu-open')==='1';}catch(_){}
+setSidebar(remembered&&!window.matchMedia('(max-width:900px)').matches);
 function toast(message){const el=$('#toast');el.textContent=message;el.classList.remove('hidden');setTimeout(()=>el.classList.add('hidden'),3500);}
 async function request(url,options={}){
   const response=await fetch(url,{...options,headers:{'Content-Type':'application/json',...(options.headers||{})}});
@@ -14,11 +29,21 @@ async function request(url,options={}){
   return response.json();
 }
 async function patch(url,data){return request(url,{method:'PATCH',body:JSON.stringify(data)});}
-function modal(title,content){$('#modal-title').textContent=title;$('#modal-content').innerHTML=content;$('#modal-layer').classList.remove('hidden');}
+let dismissModalOnBackdropOrEscape=true;
+function modal(title,content,{dismissOnBackdropOrEscape=true}={}){
+  dismissModalOnBackdropOrEscape=dismissOnBackdropOrEscape;
+  $('#modal-title').textContent=title;
+  $('#modal-content').innerHTML=content;
+  $('#modal-layer').classList.remove('hidden');
+}
 function closeModal(){$('#modal-layer').classList.add('hidden');}
 $('#modal-close').addEventListener('click',closeModal);
-$('#modal-layer').addEventListener('click',e=>{if(e.target.id==='modal-layer')closeModal()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
+$('#modal-layer').addEventListener('click',e=>{
+  if(dismissModalOnBackdropOrEscape&&e.target===e.currentTarget)closeModal();
+});
+document.addEventListener('keydown',e=>{
+  if(dismissModalOnBackdropOrEscape&&e.key==='Escape')closeModal();
+});
 async function go(page){
   if(dexSpotlightObserver){dexSpotlightObserver.disconnect();dexSpotlightObserver=null;}
   state.page=page;state.search='';state.status='all';state.sort='dex';state.offset=0;state.selectedGoalId=null;state.dexRequestSeq++;
@@ -26,10 +51,10 @@ async function go(page){
   $('#breadcrumb-current').textContent=pages[page];
   app.innerHTML='<div class="loading">Cargando…</div>';
   window.scrollTo({top:0,behavior:'instant'});
-  try {if(page==='shiny'||page==='normal')await renderDex();else if(page==='bank')await renderBank();else if(page==='hunts')await renderHunts();else if(page==='settings')await renderSettings();else await renderCompare();}
+  try {if(page==='shiny'||page==='normal')await renderDex();else if(page==='bank')await renderBank();else if(page==='games')await renderGames();else if(page==='hunts')await renderHunts();else if(page==='settings')await renderSettings();else await renderCompare();}
   catch(e){app.innerHTML=`<div class="empty"><strong>No se pudo cargar</strong>${html(e.message)}</div>`;}
 }
-document.querySelectorAll('.nav-item').forEach(b=>b.addEventListener('click',()=>go(b.dataset.page)));
+document.querySelectorAll('.nav-item').forEach(b=>b.addEventListener('click',()=>{go(b.dataset.page);if(window.matchMedia('(max-width:900px)').matches)setSidebar(false);}));
 const head=(eyebrow,title,description,actions='')=>`<div class="eyebrow">${eyebrow}</div><div class="heading-row"><div><h1>${title}</h1><p class="description">${description}</p></div><div class="headline-actions">${actions}</div></div>`;
 const stat=(label,done,total,foot)=>`<div class="stat-card"><div class="stat-label">${label}</div><div class="stat-number">${nf.format(done||0)}<span> / ${nf.format(total||0)}</span></div><div class="progress-track"><div class="progress-fill" style="width:${total?Math.min(100,Math.max(0,100*done/total)):0}%"></div></div><div class="stat-footer">${foot}</div></div>`;
 function possibleSprite(item){
@@ -69,7 +94,7 @@ function renderDexSpotlight(goal){
     <div class="dex-preview-stage"><div class="dex-preview-image">${possibleSprite(goal)}</div></div>
     <div class="dex-preview-name">${html(goal.species)}</div>
     <div class="dex-preview-form">${html(goal.form_name||'Forma base')}</div>
-    <div class="dex-preview-details"><span>Estado</span><strong>${label==='Con candado'?'🔒 ':''}${label}</strong><span>OT</span><strong>${goal.ot_exception?'OT ajeno':'Sin marca'}</strong><span>En HOME</span><strong>${goal.in_home} / ${goal.target}</strong></div>
+    <div class="dex-preview-details"><span>Estado</span><strong>${label==='Con candado'?'🔒 ':''}${label}</strong>${goal.pending_evolution && goal.in_home<goal.target?'<span>Evolución</span><strong>Por evolucionar</strong>':''}<span>OT</span><strong>${goal.ot_exception?'OT ajeno':'Sin marca'}</strong><span>En HOME</span><strong>${goal.in_home} / ${goal.target}</strong></div>
     <button class="dex-preview-edit" type="button" id="dex-preview-edit">Editar objetivo <span aria-hidden="true">↗</span></button>`;
   $('#dex-preview-edit').addEventListener('click',()=>openGoal(goal));
   const previewImage=pane.querySelector('img[data-sprite-key]');
@@ -80,8 +105,12 @@ async function renderDex(){
   const isShiny=state.page==='shiny';
   app.innerHTML=`<div class="dex-sticky-header">`+dexHeader(result,isShiny)+
     `<div class="dex-controls"><div class="search-wrap"><svg class="dex-search-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input class="control" id="dex-search" aria-label="Buscar Pokémon" placeholder="Pokémon, forma o número..." value="${html(state.search)}"></div>
-       <select id="dex-filter" aria-label="Filtrar por estado" class="control select"><option value="all">Todos</option><option value="missing">Pendientes</option><option value="done">En HOME</option><option value="locked">Con candado</option><option value="ot_exception">OT ajeno</option></select>
-       <select id="dex-sort" aria-label="Ordenar Pokémon" class="control select"><option value="dex">Nº Pokédex</option><option value="name">Nombre A–Z</option></select></div></div>
+       <select id="dex-filter" aria-label="Filtrar por estado" class="control select"><option value="all">Todos</option><option value="missing">Pendientes</option><option value="done">En HOME</option><option value="locked">Con candado</option><option value="ot_exception">OT ajeno</option><option value="pending_evolution">Por evolucionar</option></select>
+       <select id="dex-sort" aria-label="Ordenar Pokémon" class="control select"><option value="dex">Nº Pokédex</option><option value="name">Nombre A–Z</option></select><nav id="dex-pagination" class="pagination" aria-label="Páginas de la Pokédex"></nav></div>
+       <div class="dex-games-filter-planned" title="Próximamente: requiere catalogar qué especies y formas son obtenibles en cada juego.">
+         <label><input id="dex-available-games-only" type="checkbox" disabled aria-describedby="dex-games-filter-note"> Solo mostrar Pokémon obtenibles en mis juegos</label>
+         <span id="dex-games-filter-note">Próximamente · filtro sin implementar</span>
+       </div></div>
      <div class="pokedex-shell"><aside id="dex-spotlight" class="dex-spotlight" aria-label="Vista del Pokémon seleccionado"><div id="dex-spotlight-content" class="dex-spotlight-inner"><div class="dex-spotlight-empty">Elegí un Pokémon del listado</div></div></aside>
      <section class="dex-index" aria-label="Índice de la Pokédex"><div class="dex-index-title"><span>Índice ${isShiny?'shiny':'normal'}</span><span class="dex-index-hint">Seleccioná una especie o cambiá su estado directamente</span></div>
      <div id="dex-container"></div></section></div>
@@ -117,23 +146,28 @@ function scrollDexToList(){
 async function loadDexList(){
   const page=state.page;
   const seq=++state.dexRequestSeq;
+  document.querySelectorAll('#dex-pagination button, #dex-pagination select').forEach(el=>el.disabled=true);
   const args=new URLSearchParams({kind:page,search:state.search,status:state.status,sort:state.sort,offset:state.offset,limit:state.limit});
   const data=await request('/api/goals?'+args);
   if(page!==state.page || seq!==state.dexRequestSeq)return;
   const container=$('#dex-container');if(!container)return;
-  if(!data.items.length){container.innerHTML=`<div class="dex-no-results">No se encontraron Pokémon para ese filtro.</div>`;renderDexSpotlight(null);return;}
-  const selected=data.items.find(x=>x.id===state.selectedGoalId)||data.items[0];
-  state.selectedGoalId=selected.id;
-  const rows=window.OptPokeDex.renderRows(data.items,possibleSprite,state.selectedGoalId);
+  if(state.offset>0 && state.offset>=data.total){state.offset=Math.max(0,(Math.ceil(data.total/state.limit)-1)*state.limit);return loadDexList();}
   const pageNumber=Math.floor(state.offset/state.limit)+1;
-  const pageCount=Math.ceil(data.total/state.limit);
+  const pageCount=Math.max(1,Math.ceil(data.total/state.limit));
   // The range refers to entries in the *currently filtered and sorted list*,
   // not National Dex numbers (forms share Dex numbers).
   const pageOptions=Array.from({length:pageCount},(_,i)=>{
-    const first=i*state.limit+1, last=Math.min((i+1)*state.limit,data.total);
+    const first=data.total?i*state.limit+1:0, last=Math.min((i+1)*state.limit,data.total);
     return `<option value="${i+1}" ${i+1===pageNumber?'selected':''}>${i+1} · ${nf.format(first)}–${nf.format(last)}</option>`;
   }).join('');
-  container.innerHTML=`${rows}<div class="pagination"><button id="prev-page" class="btn btn-small" ${state.offset===0?'disabled':''}>← Anterior</button><label class="dex-page-picker">${nf.format(data.total)} resultados · Página <select id="dex-jump-page" aria-label="Ir a la página y rango de resultados" class="dex-page-select">${pageOptions}</select> / ${pageCount}</label><button id="next-page" class="btn btn-small" ${state.offset+state.limit>=data.total?'disabled':''}>Siguiente →</button></div>`;
+  $('#dex-pagination').innerHTML=`<button id="prev-page" class="btn btn-small" ${state.offset===0?'disabled':''}>← Anterior</button><label class="dex-page-picker">${nf.format(data.total)} · Página <select id="dex-jump-page" aria-label="Ir a la página y rango de resultados" class="dex-page-select">${pageOptions}</select> / ${pageCount}</label><button id="next-page" class="btn btn-small" ${state.offset+state.limit>=data.total?'disabled':''}>Siguiente →</button>`;
+  $('#prev-page').addEventListener('click',()=>{state.offset=Math.max(0,state.offset-state.limit);loadDexList();scrollDexToList();});
+  $('#next-page').addEventListener('click',()=>{state.offset+=state.limit;loadDexList();scrollDexToList();});
+  $('#dex-jump-page').addEventListener('change',e=>{state.offset=(Number(e.target.value)-1)*state.limit;loadDexList();scrollDexToList();});
+  if(!data.items.length){container.innerHTML=`<div class="dex-no-results">No se encontraron Pokémon para ese filtro.</div>`;renderDexSpotlight(null);return;}
+  const selected=data.items.find(x=>x.id===state.selectedGoalId)||data.items[0];
+  state.selectedGoalId=selected.id;
+  container.innerHTML=window.OptPokeDex.renderRows(data.items,possibleSprite,state.selectedGoalId);
   const byId=new Map(data.items.map(item=>[item.id,item]));
   const byFormKey=new Map(data.items.map(item=>[item.form_key,item]));
   container.querySelectorAll('img[data-sprite-key]').forEach(image=>{
@@ -172,61 +206,321 @@ async function loadDexList(){
     }catch(error){toast(error.message);btn.disabled=false}
   }));
   renderDexSpotlight(selected);
-  $('#prev-page').addEventListener('click',()=>{state.offset=Math.max(0,state.offset-state.limit);loadDexList();scrollDexToList();});
-  $('#next-page').addEventListener('click',()=>{state.offset+=state.limit;loadDexList();scrollDexToList();});
-  $('#dex-jump-page').addEventListener('change',e=>{state.offset=(Number(e.target.value)-1)*state.limit;loadDexList();scrollDexToList();});
+
 }
 function openGoal(goal){
   modal(`${goal.species}${goal.form_name?' · '+goal.form_name:''}`,`<p class="description" style="margin-bottom:22px">#${String(goal.dex_number).padStart(4,'0')} · ${goal.shiny?'Shiny':'Normal'}. Un objetivo se completa cuando los ejemplares llegan a HOME.</p>
   <form id="goal-form"><div class="form-grid"><div class="field"><label for="g-target">Ejemplares objetivo</label><input id="g-target" class="control" type="number" min="1" max="999" value="${goal.target}" required></div>
   <div class="field"><label for="g-home">Ejemplares en HOME</label><input id="g-home" class="control" type="number" min="0" max="999" value="${goal.in_home}" required></div>
   <div class="field full"><label for="g-lock">Disponibilidad de shiny / forma</label><select id="g-lock" class="control"><option value="unverified">Sin verificar</option><option value="obtainable">Obtenible</option><option value="locked">🔒 Bloqueado actualmente</option></select></div></div>
-  <label class="dex-ot-field"><input type="checkbox" id="g-ot" ${goal.ot_exception?'checked':''}><span><strong>Solo obtenible sin mi OT</strong><small>Marca independiente del candado. Se aplica a esta forma, shiny o normal, por separado.</small></span></label>
-  <p class="note">El candado es editable. La marca OT se gestiona manualmente; no se asignan excepciones automáticamente.</p><div class="form-actions"><button type="button" class="btn" id="cancel-goal">Cancelar</button><button type="submit" class="btn btn-primary">Guardar cambios</button></div></form>`);
+  <label class="dex-ot-field"><input type="checkbox" id="g-evo" ${goal.pending_evolution?'checked':''}><span><strong>Por evolucionar (EVO)</strong><small>Tengo un ejemplar previo para obtener esta evolución. No suma ejemplares en HOME; se retira al completar el objetivo.</small></span></label>
+  <div class="field"><label for="g-own-ot">¿Se puede obtener con mi OT?</label><select id="g-own-ot" class="control">
+    <option value="unverified">Sin verificar</option>
+    <option value="obtainable">Sí, obtenible con mi OT</option>
+    <option value="unobtainable">No obtenible con mi OT</option></select></div>
+  <label class="dex-ot-field"><input type="checkbox" id="g-ot" ${goal.ot_exception?'checked':''}><span><strong>Ejemplar de OT ajeno (NOT)</strong><small>Marca independiente de si lo tenés o no en HOME. No significa que esté obtenido.</small></span></label>
+  <p class="note">La disponibilidad con OT propio se indica manualmente por ahora. No es lo mismo que el candado de shiny ni que el OT del ejemplar.</p><div class="form-actions"><button type="button" class="btn" id="cancel-goal">Cancelar</button><button type="submit" class="btn btn-primary">Guardar cambios</button></div></form>`);
   $('#g-lock').value=goal.obtainability;
+  $('#g-own-ot').value=goal.own_ot_obtainability||'unverified';
   $('#cancel-goal').addEventListener('click',closeModal);
   $('#goal-form').addEventListener('submit',async e=>{
-    e.preventDefault();try{await patch('/api/goals/'+goal.id,{target:Number($('#g-target').value),in_home:Number($('#g-home').value),obtainability:$('#g-lock').value,ot_exception:$('#g-ot').checked});closeModal();toast('Objetivo guardado');await renderDex();}
+    e.preventDefault();try{await patch('/api/goals/'+goal.id,{target:Number($('#g-target').value),in_home:Number($('#g-home').value),obtainability:$('#g-lock').value,ot_exception:$('#g-ot').checked,own_ot_obtainability:$('#g-own-ot').value,pending_evolution:$('#g-evo').checked});closeModal();toast('Objetivo guardado');await renderDex();}
     catch(error){toast(error.message)}
   });
 }
+
+
+async function renderGames(){
+  const [games,result]=await Promise.all([request('/api/games'),request('/api/game-saves')]);
+  const saves=result.items;
+  app.innerHTML=head('JUEGOS Y PARTIDAS','Mis juegos','Marcá los juegos del catálogo y creá todas las partidas que necesites. Cada partida tiene su Shiny Charm.')+
+    `<div class="toolbar"><div class="toolbar-left"><input id="game-search" class="control" placeholder="Buscar juego" aria-label="Buscar juego">
+    <label class="switch"><input type="checkbox" id="games-active-only" ${state.gamesOnlyActive?'checked':''}> Solo disponibles</label></div></div>
+    <div id="game-list" class="game-catalog-list"></div>
+    <div class="notice">Las nuevas tareas de Bank utilizarán estas partidas. Las tareas antiguas permanecen intactas y pueden asignarse a una partida cuando quieras.</div>`;
+  const holder=$('#game-list');
+  function draw(){
+    const query=state.gameSearch.trim().toLocaleLowerCase();
+    const shown=games.filter(g=>(!state.gamesOnlyActive||g.available)&&g.name.toLocaleLowerCase().includes(query));
+    holder.innerHTML=shown.length?shown.map(g=>{
+      const own=saves.filter(p=>p.game===g.name);
+      return `<section class="game-profile-card"><div class="game-profile-head"><strong class="game-title">${html(g.name)}</strong>
+        <label class="switch"><input class="game-available" data-game="${html(g.name)}" type="checkbox" ${g.available?'checked':''}> Disponible</label></div>
+        <div class="game-profile-list">${own.map(p=>`<div class="game-save-row"><span class="game-name">${html(p.name)} ${p.shiny_charm?'<span class="tag green">Charm</span>':''}</span>
+          <button class="btn btn-small save-edit" data-id="${p.id}" type="button">Editar</button></div>`).join('')}</div>
+        ${own.length?'':'<div class="game-empty-caption">Sin partidas configuradas</div>'}
+        <div class="hunt-actions"><button class="btn btn-small save-add" data-game="${html(g.name)}" type="button" ${g.available?'':'disabled'}>+ Agregar partida</button></div>
+      </section>`;
+    }).join(''):'<div class="empty">No se encontraron juegos con estos filtros.</div>';
+    holder.querySelectorAll('.game-available').forEach(input=>input.addEventListener('change',async()=>{
+      const game=games.find(g=>g.name===input.dataset.game);
+      try{await patch('/api/games/'+encodeURIComponent(game.name),{available:input.checked});game.available=Number(input.checked);toast('Juego actualizado');draw();}
+      catch(e){input.checked=!input.checked;toast(e.message);}
+    }));
+    holder.querySelectorAll('.save-add').forEach(b=>b.addEventListener('click',()=>openGameSave(b.dataset.game)));
+    holder.querySelectorAll('.save-edit').forEach(b=>b.addEventListener('click',()=>{
+      const save=saves.find(p=>p.id===Number(b.dataset.id));if(save)openGameSave(save.game,save);
+    }));
+  }
+  $('#game-search').value=state.gameSearch;
+  $('#game-search').addEventListener('input',e=>{state.gameSearch=e.target.value;draw();});
+  $('#games-active-only').addEventListener('change',e=>{state.gamesOnlyActive=e.target.checked;draw();});
+  draw();
+}
+function openGameSave(game,save=null){
+  const editing=Boolean(save);
+  modal(editing?'Editar partida · '+game:'Agregar partida · '+game,`<form id="save-form">
+    <div class="field"><label for="save-name">Nombre de la partida</label><input id="save-name" class="control" maxlength="80" required value="${html(save?.name||'Partida principal')}"></div>
+    <label class="dex-ot-field"><input id="save-charm" type="checkbox" ${save?.shiny_charm?'checked':''}><span><strong>Shiny Charm en esta partida</strong><small>Esta marca es independiente de otras partidas del mismo juego.</small></span></label>
+    <div class="form-actions">${editing?'<button class="btn" type="button" id="save-delete">Eliminar</button>':''}
+      <button class="btn" type="button" id="save-cancel">Cancelar</button>
+      <button class="btn btn-primary" type="submit">${editing?'Guardar cambios':'Crear partida'}</button></div></form>`);
+  $('#save-cancel').addEventListener('click',closeModal);
+  if(editing)$('#save-delete').addEventListener('click',async()=>{
+    if(!window.confirm('¿Eliminar esta partida? Si tiene tareas Bank, habrá que reasignarlas primero.'))return;
+    try{
+      const response=await fetch('/api/game-saves/'+save.id,{method:'DELETE'});
+      if(!response.ok){let info={};try{info=await response.json();}catch(_){}throw Error(info.detail||'No se pudo eliminar');}
+      closeModal();toast('Partida eliminada');await renderGames();
+    }catch(error){toast(error.message);}
+  });
+  $('#save-form').addEventListener('submit',async e=>{
+    e.preventDefault();
+    const data={name:$('#save-name').value.trim(),shiny_charm:$('#save-charm').checked};
+    try{
+      if(editing)await patch('/api/game-saves/'+save.id,data);
+      else await request('/api/game-saves',{method:'POST',body:JSON.stringify({...data,game})});
+      closeModal();toast('Partida guardada');await renderGames();
+    }catch(error){toast(error.message);}
+  });
+}
+
+function bankLinkLabel(task){
+  if(!task.goal_id)return '<span class="tiny muted">Solo Bank · Sin vínculo con la Dex</span>';
+  const form=task.linked_form_name||'Forma base';
+  return `<span class="tiny" title="Vínculo elegido explícitamente">Vinculada a ${task.linked_shiny?'Shiny':'Living'} Dex · #${String(task.linked_dex_number).padStart(4,'0')} · ${html(form)}<small style="display:block">Contabilizados en Dex desde esta tarea: ${Number(task.synced_home||0)}</small></span>`;
+}
 async function renderBank(){
-  const [data,summary]=await Promise.all([request('/api/bank?pending=false'),request('/api/overview')]);
-  app.innerHTML=head('FECHA LÍMITE · 26 FEB 2027','Plan Pokémon Bank','Todo lo que querés completar antes del cierre. Un objetivo termina al llegar a HOME.',`<span class="pill">◴ Transferencias</span>`)+
+  const [data,summary,saveResult,gameCatalog]=await Promise.all([request('/api/bank?pending=false'),request('/api/overview'),request('/api/game-saves'),request('/api/games')]);
+  state.bankSaves=saveResult.items;
+  state.bankGamesCatalog=gameCatalog;
+  const unassigned=data.items.filter(task=>task.save_id==null);
+  app.innerHTML=head('FECHA LÍMITE · 26 FEB 2027','Plan Pokémon Bank','Lista de tareas por juego. Podés gestionar tareas exclusivas de Bank o vincularlas explícitamente con tu Pokédex.')+
     `<div class="stat-grid">${stat('Ejemplares en HOME',summary.bank.done,summary.bank.total,'De los ejemplares planificados')}${stat('Tareas completadas',data.items.filter(x=>x.in_home>=x.required).length,data.items.length,'Por Pokémon y juego')}${stat('Tareas pendientes',summary.bank.open_tasks,data.items.length,'Se muestran sin completar')}</div>
-    <div class="toolbar"><div class="toolbar-left"><select id="bank-game" class="control select" aria-label="Filtrar por juego"><option value="">Todos los juegos</option>${data.games.map(x=>`<option value="${html(x.game)}">${html(x.game)}</option>`).join('')}</select>
+    <div class="toolbar"><div class="toolbar-left"><button class="btn btn-primary" id="bank-new-task" type="button">+ Agregar tarea</button>${unassigned.length?`<button class="btn" id="bank-assign-save" type="button">Asignar tareas sin partida (${nf.format(unassigned.length)})</button>`:''}<select id="bank-game" class="control select" aria-label="Filtrar por juego"><option value="">Todos los juegos</option>${data.games.map(x=>`<option value="${html(x.game)}">${html(x.game)}</option>`).join('')}</select>
+    <select id="bank-save-filter" class="control select" aria-label="Filtrar por partida"></select>
     <label class="switch"><input id="bank-show-all" type="checkbox" ${state.bankAll?'checked':''}> Mostrar completadas</label></div></div>
-    <div id="bank-table"></div><div class="notice"><strong>Importante:</strong> los cambios de Bank y de la Pokédex no se actualizan mutuamente todavía; falta reconciliar cada tarea con una forma concreta de la colección.</div>`;
-  $('#bank-game').value=state.bankGame;
-  $('#bank-game').addEventListener('change',e=>{state.bankGame=e.target.value;loadBankTable()});
+    <div id="bank-table"></div><div class="notice"><strong>Bank es una lista de tareas:</strong> una tarea sin vínculo no cambia la Dex. En tareas vinculadas, transferir ejemplares a HOME actualiza la colección únicamente con OT propio o, si son ajenos, cuando el objetivo esté marcado «No obtenible con mi OT». Las cantidades se concilian sin duplicar al guardar y nunca se suman por capturar.</div>`;
+  const gameFilter=$('#bank-game'),saveFilter=$('#bank-save-filter');
+  function renderSaveFilter(){
+    const saves=state.bankSaves.filter(save=>!state.bankGame||save.game===state.bankGame);
+    if(state.bankSaveFilter!=='0'&&!saves.some(save=>String(save.id)===state.bankSaveFilter)){
+      state.bankSaveFilter='';
+    }
+    saveFilter.innerHTML='<option value="">Todas las partidas</option><option value="0">Sin partida asignada</option>'+
+      saves.map(save=>`<option value="${save.id}">${html(save.game)} · ${html(save.name)}</option>`).join('');
+    saveFilter.value=state.bankSaveFilter;
+  }
+  gameFilter.value=state.bankGame;
+  renderSaveFilter();
+  gameFilter.addEventListener('change',e=>{
+    state.bankGame=e.target.value;
+    state.bankSaveFilter='';
+    renderSaveFilter();
+    loadBankTable();
+  });
+  saveFilter.addEventListener('change',e=>{state.bankSaveFilter=e.target.value;loadBankTable()});
   $('#bank-show-all').addEventListener('change',e=>{state.bankAll=e.target.checked;loadBankTable()});
+  $('#bank-new-task').addEventListener('click',()=>openBankTask());
+  $('#bank-assign-save')?.addEventListener('click',()=>openBankSaveAssignment(unassigned));
   await loadBankTable();
 }
+function openBankSaveAssignment(unassigned){
+  // Las tareas importadas conservan su juego original: nunca se las asigna
+  // silenciosamente, ni se cambia su juego al seleccionar una partida.
+  const counts=new Map();
+  for(const item of unassigned)counts.set(item.game,(counts.get(item.game)||0)+1);
+  const choices=state.bankSaves.filter(save=>save.game_available && counts.has(save.game));
+  const games=[...new Set(choices.map(save=>save.game))];
+  modal('Asignar tareas anteriores a una partida',
+    `<p class="description">Solo se asignarán tareas que todavía no tengan partida. No se modifican cantidades, OT, vínculos con la Dex ni datos de transferencias.</p>
+      <form id="bank-assign-form">
+      <div class="form-grid">
+        <div class="field"><label for="assign-bank-game">Juego</label><select id="assign-bank-game" class="control" required>
+          <option value="">Elegí un juego</option>${games.map(game=>`<option value="${html(game)}">${html(game)}</option>`).join('')}
+        </select></div>
+        <div class="field"><label for="assign-bank-save">Partida de destino</label><select id="assign-bank-save" class="control" required disabled>
+          <option value="">Elegí primero un juego</option></select></div>
+      </div>
+      <p class="note" id="bank-assign-count">Elegí el juego para ver cuántas tareas se asignarán.</p>
+      ${!games.length?'<p class="note">No hay partidas disponibles para esos juegos. Creá una partida desde Juegos y partidas.</p>':''}
+      <div class="form-actions"><button id="assign-bank-cancel" type="button" class="btn">Cancelar</button>
+        <button id="assign-bank-submit" type="submit" class="btn btn-primary" disabled>Asignar tareas</button></div>
+      </form>`,{dismissOnBackdropOrEscape:false});
+  const gameSelect=$('#assign-bank-game'),saveSelect=$('#assign-bank-save'),submit=$('#assign-bank-submit');
+  gameSelect.addEventListener('change',()=>{
+    const game=gameSelect.value;
+    const saves=choices.filter(save=>save.game===game);
+    saveSelect.disabled=!saves.length;
+    submit.disabled=!saves.length;
+    saveSelect.innerHTML='<option value="">Elegí una partida</option>'+saves.map(save=>
+      `<option value="${save.id}">${html(save.name)}</option>`).join('');
+    $('#bank-assign-count').textContent=game?`Se asignarán ${nf.format(counts.get(game)||0)} tareas sin partida de ${game}. Las tareas de otros juegos no cambiarán.`:'Elegí el juego para ver cuántas tareas se asignarán.';
+  });
+  $('#assign-bank-cancel').addEventListener('click',closeModal);
+  $('#bank-assign-form').addEventListener('submit',async event=>{
+    event.preventDefault();
+    const game=gameSelect.value,saveId=Number(saveSelect.value);
+    const chosen=choices.find(save=>save.id===saveId&&save.game===game);
+    const count=counts.get(game)||0;
+    if(!chosen||!count){toast('Seleccioná una partida válida del mismo juego');return;}
+    if(!window.confirm(`¿Asignar ${count} tareas sin partida de ${game} a «${chosen.name}»?`))return;
+    submit.disabled=true;
+    try{
+      const result=await request('/api/bank/assign-save',{
+        method:'POST',body:JSON.stringify({game,save_id:saveId})});
+      closeModal();toast(`${nf.format(result.assigned)} tareas asignadas a ${chosen.name}`);
+      await renderBank();
+    }catch(error){submit.disabled=false;toast(error.message);}
+  });
+}
+
 async function loadBankTable(){
   const query=new URLSearchParams({game:state.bankGame,pending:String(!state.bankAll)});
+  if(state.bankSaveFilter!=='')query.set('save_id',state.bankSaveFilter);
   const result=await request('/api/bank?'+query);
   const root=$('#bank-table');if(!root)return;
-  if(!result.items.length){root.innerHTML='<div class="empty"><div class="empty-icon">◴</div><strong>No hay tareas con este filtro</strong>Importá el Excel 26Febrero27 desde la línea de comandos, o cambiá el filtro.</div>';return;}
+  if(!result.items.length){
+    root.innerHTML='<div class="empty"><div class="empty-icon">◴</div><strong>No hay tareas con este filtro</strong>Podés agregar una tarea o cambiar el filtro.</div>';
+    return;
+  }
   const groups=Object.groupBy?Object.groupBy(result.items,x=>x.game):result.items.reduce((a,x)=>((a[x.game]??=[]).push(x),a),{});
   root.innerHTML=Object.entries(groups).map(([game,items])=>{
     const status=result.games.find(x=>x.game===game);
     return `<div class="panel"><div class="panel-header"><div><h2>${html(game)} <span class="tiny">· ${items.length} tareas</span></h2><div class="tiny">Estado del juego</div></div>
     <div class="game-checks"><label class="toggle-line"><input class="bank-flag" type="checkbox" data-game="${html(game)}" data-field="started" ${status?.started?'checked':''}> Comenzado</label><label class="toggle-line"><input class="bank-flag" type="checkbox" data-game="${html(game)}" data-field="prepared" ${status?.prepared?'checked':''}> Preparado</label></div></div>
-    <div class="table-wrap"><table class="data-table"><thead><tr><th>Pokémon</th><th>Notas / método</th><th>Objetivo</th><th>Capturados</th><th>En HOME</th><th></th></tr></thead><tbody>
-    ${items.map(t=>`<tr data-bank-id="${t.id}"><td><div class="name-strong">${html(t.pokemon)}</div><div class="row-sub">${html(t.form_name||'Forma base')} · ${t.shiny?'Shiny':'Normal'}${t.ot_exception?' · OT de evento':''}</div></td>
-    <td class="muted">${html(t.comments||'—')}</td><td>${t.required}</td><td><input class="tiny-input bank-caught" type="number" min="0" max="${t.required}" value="${t.caught}" aria-label="Capturados ${html(t.pokemon)}"></td>
+    <div class="table-wrap"><table class="data-table"><thead><tr><th>Pokémon</th><th>Relación con Pokédex</th><th>Notas / método</th><th>Objetivo</th><th>Capturados</th><th>En HOME</th><th></th></tr></thead><tbody>
+    ${items.map(t=>`<tr data-bank-id="${t.id}"><td><div class="name-strong">${html(t.pokemon)}</div><div class="row-sub">${html(t.form_name||'Forma base')} · ${t.shiny?'Shiny':'Normal'}${t.ot_origin==='own'?' · Mi OT':t.ot_origin==='other'?' · OT ajeno':' · OT sin indicar'} · ${t.save_name?html(t.save_name):'Sin partida asignada'}</div></td>
+    <td>${bankLinkLabel(t)}</td><td class="muted">${html(t.comments||'—')}</td><td>${t.required}</td><td><input class="tiny-input bank-caught" type="number" min="0" max="${t.required}" value="${t.caught}" aria-label="Capturados ${html(t.pokemon)}"></td>
     <td><input class="tiny-input bank-home" type="number" min="0" max="${t.required}" value="${t.in_home}" aria-label="HOME ${html(t.pokemon)}"></td>
-    <td><button class="btn btn-small bank-save" type="button">Guardar</button></td></tr>`).join('')}</tbody></table></div></div>`;
+    <td><button class="btn btn-small bank-save" type="button">Guardar</button> <button class="btn btn-small bank-edit" type="button">Editar</button></td></tr>`).join('')}</tbody></table></div></div>`;
   }).join('');
+  const byId=new Map(result.items.map(item=>[item.id,item]));
   root.querySelectorAll('.bank-save').forEach(btn=>btn.addEventListener('click',async()=>{
     const row=btn.closest('tr');const id=Number(row.dataset.bankId);
     try{await patch('/api/bank/'+id,{caught:Number($('.bank-caught',row).value),in_home:Number($('.bank-home',row).value)});toast('Tarea actualizada');await renderBank();}
     catch(error){toast(error.message)}
   }));
+  root.querySelectorAll('.bank-edit').forEach(btn=>btn.addEventListener('click',()=>{
+    const id=Number(btn.closest('tr').dataset.bankId);
+    if(byId.has(id))openBankTask(byId.get(id));
+  }));
   root.querySelectorAll('.bank-flag').forEach(el=>el.addEventListener('change',async()=>{
     try{await patch('/api/bank-games/'+encodeURIComponent(el.dataset.game),{[el.dataset.field]:el.checked});toast('Estado del juego guardado');}
     catch(error){toast(error.message)}
   }));
+}
+function openBankTask(task=null){
+  const editing=Boolean(task);
+  // A Bank task can be planned before the game is owned or a save exists.
+  // Game choices come from the catalog, never free-text titles.
+  const catalogNames=state.bankGamesCatalog.map(g=>g.name);
+  const gameNames=task?.game&&!catalogNames.includes(task.game)
+    ? [...catalogNames,task.game] : catalogNames;
+  const gameOptions=gameNames.map(game=>
+    `<option value="${html(game)}" ${game===task?.game?'selected':''}>${html(game)}</option>`).join('');
+  modal(editing?'Editar tarea de Bank':'Nueva tarea de Bank',
+    `<form id="bank-task-form"><div class="form-grid">
+    <div class="field"><label for="bt-game">Juego</label><select id="bt-game" class="control" required><option value="">Elegí un juego</option>${gameOptions}</select></div>
+    <div class="field"><label for="bt-save">Partida (opcional)</label><select id="bt-save" class="control"><option value="">Sin partida asignada</option></select></div>
+    <div class="field"><label for="bt-pokemon">Pokémon</label><input id="bt-pokemon" class="control" maxlength="100" required value="${html(task?.pokemon||'')}"></div>
+    <div class="field"><label for="bt-form">Forma (opcional)</label><input id="bt-form" class="control" maxlength="100" value="${html(task?.form_name||'')}"></div>
+    <div class="field"><label for="bt-required">Cantidad objetivo</label><input id="bt-required" type="number" class="control" min="1" max="999" required value="${task?.required||1}"></div>
+    <div class="field"><label for="bt-caught">Capturados</label><input id="bt-caught" type="number" class="control" min="0" max="999" required value="${task?.caught||0}"></div>
+    <div class="field"><label for="bt-home">Transferidos a HOME</label><input id="bt-home" type="number" class="control" min="0" max="999" required value="${task?.in_home||0}"></div>
+    <div class="field"><label><input id="bt-shiny" type="checkbox" ${!task||task.shiny?'checked':''}> Shiny</label></div>
+    <div class="field"><label for="bt-ot-origin">OT del ejemplar</label>
+      <select id="bt-ot-origin" class="control">
+        <option value="unspecified">Sin indicar</option>
+        <option value="own">Propio</option>
+        <option value="other">Ajeno</option></select></div>
+    <div class="field full"><label for="bt-comments">Notas / método</label><textarea id="bt-comments" class="control" rows="3" maxlength="1000">${html(task?.comments||'')}</textarea></div>
+    </div>
+    <label class="dex-ot-field"><input id="bt-linked" type="checkbox" ${task?.goal_id?'checked':''}><span><strong>Vincular a Shiny/Living Dex</strong><small>Desmarcado = Solo Bank. La vinculación es opcional. Solo una transferencia efectiva (En HOME), con OT elegible, puede actualizar la Dex.</small></span></label>
+    <div id="bt-link-fields" class="field" style="margin-top:12px">
+      <label for="bt-link-search">Buscar objetivo existente en la Pokédex</label>
+      <div style="display:flex;gap:8px"><input id="bt-link-search" class="control" maxlength="100" value="${html(task?.pokemon||'')}" placeholder="Nombre o n.º de Pokédex"><button id="bt-find" type="button" class="btn">Buscar</button></div>
+      <label for="bt-goal">Seleccioná especie, forma y tipo</label>
+      <select id="bt-goal" class="control"><option value="">Elegí un objetivo...</option>${task?.goal_id?`<option value="${task.goal_id}" selected>${html(task.linked_species)} · ${html(task.linked_form_name||'Forma base')} · ${task.linked_shiny?'Shiny':'Normal'}</option>`:''}</select>
+      <p class="note" id="bt-link-note">Solo se muestran objetivos existentes de la colección elegida (Shiny/Normal).</p>
+    </div>
+    <div class="form-actions">${editing?'<button type="button" class="btn" id="bt-delete">Eliminar tarea</button>':''}<button type="button" class="btn" id="bt-cancel">Cancelar</button><button class="btn btn-primary" type="submit">${editing?'Guardar cambios':'Agregar tarea'}</button></div>
+    </form>`,{dismissOnBackdropOrEscape:false});
+  $('#bt-ot-origin').value=task?.ot_origin|| (task?.ot_exception?'other':'unspecified');
+  const gameSelect=$('#bt-game'),saveSelect=$('#bt-save');
+  function renderSaveChoices(preferred=null){
+    const game=gameSelect.value;
+    const availableSaves=state.bankSaves.filter(p=>p.game===game && (p.game_available||p.id===task?.save_id));
+    saveSelect.innerHTML='<option value="">Sin partida asignada</option>'+availableSaves.map(p=>
+      `<option value="${p.id}">${html(p.name)}</option>`).join('');
+    if(preferred!=null&&availableSaves.some(p=>p.id===preferred))saveSelect.value=String(preferred);
+    saveSelect.disabled=!availableSaves.length;
+  }
+  gameSelect.addEventListener('change',()=>renderSaveChoices());
+  renderSaveChoices(task?.save_id);
+  const linked=$('#bt-linked'), fields=$('#bt-link-fields'), selection=$('#bt-goal');
+  function showLink(){fields.classList.toggle('hidden',!linked.checked);}
+  linked.addEventListener('change',showLink);showLink();
+  $('#bt-cancel').addEventListener('click',closeModal);
+  $('#bt-find').addEventListener('click',async()=>{
+    const term=$('#bt-link-search').value.trim();
+    if(term.length<2){toast('Escribí al menos dos caracteres para buscar');return;}
+    try{
+      const params=new URLSearchParams({search:term,shiny:String($('#bt-shiny').checked)});
+      const response=await request('/api/bank/goal-options?'+params);
+      const candidates=response.items;
+      selection.innerHTML='<option value="">Elegí un objetivo...</option>'+candidates.map(g=>
+        `<option value="${g.goal_id}" data-species="${html(g.species)}" data-form="${html(g.form_name||'')}" data-shiny="${g.shiny}">#${String(g.dex_number).padStart(4,'0')} · ${html(g.species)} · ${html(g.form_name||'Forma base')} · ${g.shiny?'Shiny':'Normal'}</option>`).join('');
+      $('#bt-link-note').textContent=candidates.length?`${candidates.length} resultados (máximo 40). Elegí uno para completar especie y forma.`:'Sin resultados: podés dejar la tarea como Solo Bank.';
+    }catch(error){toast(error.message)}
+  });
+  selection.addEventListener('change',()=>{
+    const selected=selection.selectedOptions[0];
+    if(!selected?.value||!selected.dataset.species)return;
+    $('#bt-pokemon').value=selected.dataset.species;
+    $('#bt-form').value=selected.dataset.form||'';
+    $('#bt-shiny').checked=selected.dataset.shiny==='1';
+  });
+  if(editing){
+    $('#bt-delete').addEventListener('click',async()=>{
+      if(!window.confirm('¿Eliminar esta tarea de Bank? Las transferencias sincronizadas con la Dex se recalcularán.'))return;
+      try{
+        const resp=await fetch('/api/bank/'+task.id,{method:'DELETE'});
+        if(!resp.ok)throw Error('No se pudo eliminar la tarea ('+resp.status+')');
+        closeModal();toast('Tarea eliminada');await renderBank();
+      }catch(error){toast(error.message)}
+    });
+  }
+  $('#bank-task-form').addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(linked.checked&&!selection.value){toast('Seleccioná un objetivo o desmarcá el vínculo para usar Solo Bank');return;}
+    const game=gameSelect.value;
+    const selectedSave=state.bankSaves.find(p=>p.id===Number(saveSelect.value));
+    if(!game){toast('Elegí un juego del catálogo');return;}
+    if(selectedSave&&selectedSave.game!==game){toast('La partida debe pertenecer al juego elegido');return;}
+    const data={
+      game,save_id:selectedSave?.id||null,pokemon:$('#bt-pokemon').value.trim(),
+      form_name:$('#bt-form').value.trim()||null,comments:$('#bt-comments').value.trim(),
+      shiny:$('#bt-shiny').checked,ot_origin:$('#bt-ot-origin').value,
+      required:Number($('#bt-required').value),caught:Number($('#bt-caught').value),
+      in_home:Number($('#bt-home').value),goal_id:linked.checked?Number(selection.value):null
+    };
+    try{
+      if(editing)await patch('/api/bank/'+task.id,data);
+      else await request('/api/bank',{method:'POST',body:JSON.stringify(data)});
+      closeModal();toast(editing?'Tarea actualizada':'Tarea agregada');await renderBank();
+    }catch(error){toast(error.message)}
+  });
 }
 async function renderHunts(){
   const hunts=await request('/api/hunts');
@@ -286,7 +580,6 @@ async function renderCompare(){
     <div class="notice"><strong>No se muestran rankings inventados.</strong> Se habilitarán cuando los métodos estén identificados y verificados, con fecha y fuente.</div></div>`;
 }
 function setupAustinImport(){
-  const modeInput=$('#austin-mode');
   const configs=[
     {source:'shiny',input:$('#austin-shiny-file'),button:$('#austin-shiny-preview'),results:$('#austin-shiny-results'),label:'Shiny Dex'},
     {source:'normal',input:$('#austin-normal-file'),button:$('#austin-normal-preview'),results:$('#austin-normal-results'),label:'Living Dex'},
@@ -302,9 +595,8 @@ function setupAustinImport(){
     let reviewed=null;
     function reset(){reviewed=null;conf.results.innerHTML='';}
     conf.input.addEventListener('change',reset);
-    modeInput.addEventListener('change',reset);
     conf.button.addEventListener('click',async()=>{
-      const file=conf.input.files[0],mode=modeInput.value;
+      const file=conf.input.files[0],mode='replace';
       if(!file){toast(`Seleccioná el Excel de ${conf.label}`);return;}
       if(!/\.xlsx$/i.test(file.name)){toast('Debe ser un archivo .xlsx');return;}
       reset();conf.button.disabled=true;
@@ -313,19 +605,17 @@ function setupAustinImport(){
         const data=await sendAustin(file,'preview',mode,conf.source);
         reviewed={file,mode,digest:data.digest};
         const c=data.counts;
-        const changes=data.changes.map(x=>`<li>${html(x.name)} · ${html(x.form)}: ${x.source==='NOT'?'Marcar OT ajeno':`${x.before_home} → ${x.after_home} en HOME`}</li>`).join('');
+        const changes=data.changes.map(x=>`<li>${html(x.name)} · ${html(x.form)}: ${x.source==='NOT'?'Marcar OT ajeno':`${x.before_home} → ${x.after_home} en HOME · ${x.source==='EVO'?'Marcar por evolucionar':'Sin marca EVO'}`}</li>`).join('');
         conf.results.innerHTML=`<div class="austin-summary"><strong>${html(conf.label)} · ${nf.format(c.matched||0)} Pokémon reconocidos</strong>
           <p>${nf.format(c.obtained||0)} con 0 (obtenidos) · ${nf.format(c.pending||0)} con 1 (pendientes) · ${nf.format(c.not_ot||0)} con NOT (OT ajeno)</p>
-          ${c.evo_unresolved?`<p class="austin-warning">${nf.format(c.evo_unresolved)} entradas EVO sin interpretar: no se cambiarán.</p>`:''}
-          <p><strong>${nf.format(c.changed||0)} cambios</strong> · ${nf.format(c.unchanged||0)} sin cambios · ${nf.format(data.warnings_total||0)} advertencias</p></div>
+          ${c.pending_evolution?`<p class="austin-warning">${nf.format(c.pending_evolution)} objetivos por evolucionar (EVO); no suman ejemplares en HOME.</p>`:''}
+          <p><strong>${nf.format(c.changed||0)} cambios</strong> · ${nf.format(c.unchanged||0)} sin cambios · ${nf.format(data.warnings_total||0)} advertencias${c.bank_credits_replaced?` · ${nf.format(c.bank_credits_replaced)} aportes Bank absorbidos por el Excel`:''}</p></div>
           ${changes?`<details class="austin-details"><summary>Ver ejemplos de cambios (máximo 30)</summary><ul>${changes}</ul></details>`:''}
           ${data.warnings_total?`<details class="austin-details"><summary>Ver advertencias</summary><ul>${data.warnings.map(x=>`<li>${html(x)}</li>`).join('')}</ul></details>`:''}
           <button class="btn btn-primary" id="austin-${conf.source}-apply" type="button" ${c.changed?'':'disabled'}>Confirmar ${nf.format(c.changed||0)} cambios en ${html(conf.label)}</button>`;
         conf.results.querySelector(`#austin-${conf.source}-apply`)?.addEventListener('click',async()=>{
           if(!reviewed)return;
-          const message=reviewed.mode==='replace'?
-            `Se igualarán los 0/1 del Excel de ${conf.label}. Los pendientes podrían quitar progreso existente. ¿Continuar?`:
-            `Se sumarán los obtenidos y las marcas OT de ${conf.label}, sin borrar progreso existente. ¿Continuar?`;
+          const message=`Se aplicarán los estados del Excel de ${conf.label}: 0 = un ejemplar en HOME; 1 y EVO = cero en HOME. Esto puede reducir cantidades anteriores. NOT solo marca OT ajeno. ¿Continuar?`;
           if(!confirm(message))return;
           const button=conf.results.querySelector(`#austin-${conf.source}-apply`);
           button.disabled=true;
@@ -342,29 +632,27 @@ function setupAustinImport(){
   }
 }
 async function renderSettings(){
-  const [games, spriteCache]=await Promise.all([request('/api/games'),request('/api/sprites/cache-status')]);
+  const spriteCache=await request('/api/sprites/cache-status');
   app.innerHTML=head('PREFERENCIAS','Configuración','Elegí tus juegos y guardá una copia portable del progreso.')+
-    `<div class="panel"><div class="panel-header"><h2>Juegos disponibles</h2><span class="tiny">Los cambios se guardan al instante</span></div><p class="description">El catálogo muestra todos los juegos; activá o desactivá aquellos que tenés disponibles. El Shiny Charm se configura por juego (en el futuro, por partida).</p>
-     <div class="game-grid">${games.map(g=>`<div class="game-tile"><div class="game-title">${html(g.name)}</div><div class="game-checks"><label class="toggle-line" title="Juego disponible"><input class="game-check" data-game="${html(g.name)}" data-type="available" type="checkbox" ${g.available?'checked':''}> Disponible</label><label class="toggle-line" title="Shiny Charm"><input class="game-check" data-game="${html(g.name)}" data-type="shiny_charm" type="checkbox" ${g.shiny_charm?'checked':''}> Charm</label></div></div>`).join('')}</div></div>
+    `<div class="panel"><h2>Juegos y partidas</h2><p class="description">Administrá tus juegos y múltiples partidas, con Shiny Charm independiente. Las nuevas tareas Bank seleccionan una de esas partidas.</p><div class="hunt-actions"><button id="go-games" type="button" class="btn btn-primary">Gestionar mis juegos</button></div></div>
      <div class="panel"><h2>Datos y copias de seguridad</h2><p class="description">El archivo JSON incluye objetivos, tareas Bank, cacerías, fases y configuración. Tu base SQLite vive fuera del código.</p>
      <div class="hunt-actions"><a class="btn" href="/api/backup" download="optpoke-backup.json">↓ Exportar respaldo JSON</a><button id="import-backup" class="btn">↑ Importar respaldo JSON</button><input id="backup-input" type="file" accept=".json,application/json" class="hidden"></div>
      <p class="note">Importar un respaldo sustituye el progreso local actual. Exportá uno primero.</p></div>
      <div class="panel austin-import"><h2>Importar progreso desde AustinJohn</h2>
      <p class="description">Ahora se admiten <strong>dos archivos Excel separados</strong>. Cada uno importa únicamente su colección. La vista previa no escribe nada en la base de datos.</p>
-     <div class="austin-import-actions"><label class="austin-mode-label" for="austin-mode">Modo</label><select class="control" id="austin-mode"><option value="merge">Conservar mi progreso: sumar obtenidos</option><option value="replace">Igualar los 0/1 del Excel</option></select></div>
      <div class="austin-source"><h3>Shiny Dex</h3><p class="note">Excel de <strong>Home Shiny Dex Organizer</strong>, hoja <code>S-LivingFormLITE</code>.</p>
        <div class="austin-import-actions"><input id="austin-shiny-file" class="control" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Seleccionar Excel Shiny de AustinJohn">
        <button id="austin-shiny-preview" class="btn btn-primary" type="button">Revisar Shiny</button></div><div id="austin-shiny-results" role="status" aria-live="polite"></div></div>
      <div class="austin-source"><h3>Living Dex</h3><p class="note">Excel de <strong>Home Living Dex Organizer</strong>, hoja <code>LivingFormLITE</code>.</p>
        <div class="austin-import-actions"><input id="austin-normal-file" class="control" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Seleccionar Excel Living de AustinJohn">
        <button id="austin-normal-preview" class="btn btn-primary" type="button">Revisar Living</button></div><div id="austin-normal-results" role="status" aria-live="polite"></div></div>
-     <p class="note"><strong>Estados:</strong> 0 = obtenido, 1 = pendiente, <strong>NOT = No OT</strong> (sin asumir captura). <strong>EVO</strong> se muestra como advertencia y no modifica ningún objetivo. Se ignoran los separadores «Gen». Los archivos originales permanecen intactos.</p>
+     <p class="note"><strong>Estados:</strong> 0 = obtenido, 1 = pendiente, <strong>NOT = No OT</strong> (sin asumir captura). <strong>EVO</strong> marca la evolución objetivo como «Por evolucionar» (ej.: Alakazam si tenés Kadabra). El Excel actualiza los estados anteriores: 0 pone un ejemplar en HOME; 1 y EVO ponen cero. Los objetivos ausentes del archivo no cambian. Se ignoran los separadores «Gen». Los archivos originales permanecen intactos.</p>
      </div>
      <div class="panel"><h2>Sprites almacenados localmente</h2>
      <p class="description">Las imágenes se descargan únicamente al mostrarlas por primera vez. Después se sirven desde tu computadora, incluso tras reiniciar la aplicación; no se guardan en SQLite ni en los respaldos JSON.</p>
      <div class="kicker">${spriteCache.images.toLocaleString('es-UY')} imágenes · ${(spriteCache.bytes/1048576).toFixed(1)} MB · ${spriteCache.missing} ausencias recordadas</div>
      <p class="note">${spriteCache.offline?'Modo sin conexión activado: no se hacen solicitudes externas.':'Modo normal: solo se consultan fuentes externas cuando falta una imagen en la caché.'} Para iniciar sin ninguna descarga externa: <code>OPTPOKE_SPRITES_OFFLINE=1 python -m uvicorn app.main:app --reload</code>. Las imágenes que aún no estén guardadas mostrarán un marcador.</p></div>`;
-  document.querySelectorAll('.game-check').forEach(el=>el.addEventListener('change',async()=>{try{await patch('/api/games/'+encodeURIComponent(el.dataset.game),{[el.dataset.type]:el.checked});toast('Preferencia guardada')}catch(e){toast(e.message)}}));
+  $('#go-games').addEventListener('click',()=>go('games'));
   setupAustinImport();
   $('#import-backup').addEventListener('click',()=>$('#backup-input').click());
   $('#backup-input').addEventListener('change',async e=>{
@@ -394,3 +682,4 @@ request('/api/runtime').then(config => {
     document.title = 'DEMO · Opt. Poke';
   }
 }).catch(() => {});
+

@@ -1,0 +1,76 @@
+"""API HTTP de cacerías y fases; delega las transacciones al servicio."""
+from __future__ import annotations
+
+from typing import Literal
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+
+from . import service
+
+router = APIRouter()
+
+
+def _http_error(exc: service.HuntError) -> HTTPException:
+    """Asignar el código HTTP histórico a errores de cacería conocidos."""
+    code = 404 if isinstance(exc, service.HuntNotFound) else 422
+    return HTTPException(code, str(exc))
+
+
+@router.get("/api/hunts")
+def list_hunts():
+    """Exponer cacerías ordenadas, fases y probabilidad acumulada."""
+    return service.list_hunts()
+
+
+class HuntNew(BaseModel):
+    pokemon: str = Field(min_length=1, max_length=100)
+    game: str = Field(default="", max_length=100)
+    method: str = Field(default="", max_length=100)
+    probability: float = Field(gt=0, le=1)
+    seconds_per_attempt: float | None = Field(default=None, gt=0)
+
+
+@router.post("/api/hunts", status_code=201)
+def create_hunt(data: HuntNew):
+    """Validar la solicitud y crear una cacería activa."""
+    return service.create_hunt(data.pokemon, data.game, data.method,
+                               data.probability, data.seconds_per_attempt)
+
+
+class HuntPatch(BaseModel):
+    delta: int | None = Field(default=None, ge=-100000, le=100000)
+    attempts: int | None = Field(default=None, ge=0)
+    probability: float | None = Field(default=None, gt=0, le=1)
+    seconds_per_attempt: float | None = Field(default=None, gt=0)
+    status: Literal["active", "paused", "completed"] | None = None
+    shiny_found: bool | None = None
+
+
+@router.patch("/api/hunts/{hunt_id}")
+def update_hunt(hunt_id: int, patch: HuntPatch):
+    """Traducir errores de edición a HTTP sin cambiar los campos de respuesta."""
+    try:
+        return service.update_hunt(hunt_id, patch.model_dump(exclude_unset=True))
+    except service.HuntError as exc:
+        raise _http_error(exc) from exc
+
+
+class PhaseNew(BaseModel):
+    at_attempt: int = Field(ge=0)
+    note: str = Field(default="", max_length=200)
+
+
+@router.post("/api/hunts/{hunt_id}/phases", status_code=201)
+def add_phase(hunt_id: int, phase: PhaseNew):
+    """Traducir errores de fase ausente o futura a HTTP."""
+    try:
+        return service.add_phase(hunt_id, phase.at_attempt, phase.note)
+    except service.HuntError as exc:
+        raise _http_error(exc) from exc
+
+
+@router.get("/api/hunts/{hunt_id}/phases")
+def list_phases(hunt_id: int):
+    """Exponer las fases ordenadas de una cacería, o una lista vacía."""
+    return service.list_phases(hunt_id)
