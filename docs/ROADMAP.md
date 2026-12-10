@@ -1,6 +1,6 @@
 # Hoja de ruta — Opt. Poke
 
-**Referencia:** v0.1.99 (noviembre de 2026). Este documento recoge el trabajo pendiente; el historial de versiones está en [CHANGELOG](../CHANGELOG.md).
+Esta hoja de ruta reúne los hitos del proyecto. Consultá el [historial de cambios](../CHANGELOG.md) para ver los detalles de cada versión.
 
 ## Objetivo de la v1.0
 
@@ -28,26 +28,16 @@ La v1.0 no exige cubrir todos los juegos, especies, formas o métodos posibles, 
 
 ## v0.2 — Progreso, juegos y Pokémon Bank
 
-**Objetivo:** gestionar la colección y las tareas Bank sin perder información ni confundir capturas y transferencias con el progreso de la Pokédex.
+La v0.2 reúne el seguimiento de la colección y de las tareas de Bank por juego y partida.
 
-- [x] Menú lateral plegable con control fijo en el borde izquierdo, disponible incluso al desplazarse.
-- [x] Catálogo de juegos disponibles con varias partidas por juego y Shiny Charm independiente por partida, desmarcados de forma predeterminada.
-- [x] Juego obligatorio del catálogo y partida opcional al crear tareas Bank; permite planificar sin tener disponible el juego y asignar la partida posteriormente.
-- [x] Migración SQLite y respaldo compatibles con perfiles nuevos y datos anteriores.
-- [x] Mostrar en ambas Pokédex la opción de filtro por juegos disponibles como **próximamente** (deshabilitada).
-- [x] Bank como lista de tareas editable: agregar, modificar, eliminar tareas y mantener cantidades de captura/HOME.
-- [x] Distinguir tareas «Solo Bank» de tareas asociadas explícitamente a Shiny/Living Dex, con vínculo reversible.
-- [x] Migración aditiva y respaldo compatible con tareas existentes sin vínculo.
-- [x] EVO: evolución objetivo pendiente, con importación, edición y filtro; independiente de HOME.
-- [x] Paginación completa en la cabecera fija junto al buscador compacto.
-- [x] Permitir asignar en bloque las tareas Bank antiguas sin partida a una partida ya configurada del mismo juego, sin modificar contadores ni OT.
-- [ ] Probar manualmente el seguimiento y las transferencias por juego y partida con datos locales, incluidas las tareas anteriores.
-- [x] Separar disponibilidad de OT propio de la marca NOT/OT ajeno y del OT de cada tarea.
-- [x] Conciliar transferencias declaradas Bank→HOME de tareas vinculadas con OT elegible, evitando duplicados y con corrección de tareas.
-- [ ] Revisar visualmente los cambios con datos locales antes del merge.
-- [ ] Verificar con datos sintéticos las migraciones y el ciclo exportar → restaurar, y probar manualmente los recorridos principales antes de publicar v0.2.
+- [x] **Juegos y partidas.** Catálogo por generación, disponibilidad por juego y Shiny Charm por partida.
+- [x] **Plan Bank.** Tareas editables con partida opcional, asignación en bloque de tareas anteriores y filtros por juego y partida.
+- [x] **Progreso en la Dex.** Vínculos con Shiny y Living Dex, conciliación de transferencias elegibles a HOME, estados de OT separados y marca EVO.
+- [x] **Navegación y compatibilidad.** Menú plegable, paginación en la cabecera y migraciones SQLite y respaldos JSON compatibles con datos anteriores.
+- [x] **Prueba de uso con datos locales.** Recorridos de la checklist probados por el usuario en una copia de sus datos, incluido el ajuste final del filtro de partidas.
+- [ ] **Publicación.** Aprobar CI de la preparación, integrar la versión en `main` y revisar el borrador de la release según la [guía de publicación](RELEASING.md).
 
-La conciliación actual es de cantidades declaradas por tarea. La sincronización real de ejemplares concretos y partidas sigue fuera de v1.0; la disponibilidad verificada por especie y forma y el filtro de juegos se abordan en v0.4.
+El filtro de la Dex por juegos disponibles figura como «Próximamente». Su implementación con datos de disponibilidad verificados está prevista para la v0.4.
 
 ## v0.3 — Cacerías avanzadas
 

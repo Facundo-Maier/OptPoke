@@ -1,71 +1,24 @@
-## Sin publicar
+# Historial de cambios
 
-### Crear tareas Bank antes de configurar una partida
+## 0.2.0 — Pendiente de publicación
 
-- El formulario de Bank permite elegir un juego del catálogo y dejar la partida sin asignar, incluso si el juego todavía no está disponible.
-- Se conserva el editor de partidas y la asignación posterior sin cambiar progreso ni vínculo Dex.
+### Juegos, partidas y Bank
 
+- Catálogo de juegos ordenado por generación, disponibilidad por juego y varias partidas con Shiny Charm independiente.
+- Tareas Bank editables con juego obligatorio y partida opcional, incluso para juegos aún no disponibles. Las tareas sin partida se pueden asignar en bloque a una partida del mismo juego, con confirmación y conservando su progreso.
+- El filtro de partidas sigue al juego seleccionado. Los formularios Bank conservan el borrador al hacer clic fuera o pulsar Escape.
 
-### Asignación de partidas para tareas Bank anteriores
+### Pokédex, HOME e importación
 
-- Acción explícita para asociar en bloque tareas heredadas sin partida a una partida configurada del mismo juego, con resumen y confirmación previa.
-- Operación transaccional y repetible: no reasigna tareas existentes, no cambia juego, capturas, transferencias, crédito HOME ni procedencia del Excel.
-- Pruebas de coincidencia de juego, juego deshabilitado, idempotencia, respaldo y conservación del progreso.
+- Las tareas pueden ser Solo Bank o tener un vínculo reversible con Shiny o Living Dex. Las transferencias declaradas con OT elegible aportan a HOME sin duplicarse y se recalculan al corregir, desvincular o borrar la tarea.
+- La disponibilidad con OT propio, la marca NOT y el OT de la tarea se registran por separado. EVO identifica la evolución pendiente y se retira al completar el objetivo.
+- La importación AustinJohn muestra una vista previa antes de aplicar los estados HOME y EVO del Excel a las filas reconocidas. NOT conserva su significado independiente.
+- Migraciones aditivas de SQLite y restauración de respaldos JSON anteriores. Las tareas antiguas conservan sus datos sin acreditaciones retroactivas.
 
+### Navegación y sprites
 
-### Conciliación Bank → HOME y OT separados
-
-- «En Pokédex» ahora indica vínculos opcionales a Shiny/Living Dex.
-- Disponibilidad de OT propio (Sin verificar/Sí/No) independiente de NOT; OT de tarea Bank (Sin indicar/Propio/Ajeno).
-- Transferencias con OT elegible acreditan HOME una sola vez; capturas no suman; correcciones y varias tareas por objetivo se reconcilian hasta el objetivo.
-- Migraciones aditivas con progreso anterior conservado y backups compatibles; ningún registro antiguo se acredita retroactivamente.
-
-
-### Ajustes de navegación, juegos y filtro futuro
-
-- Juegos no disponibles por defecto en instalaciones nuevas; migración única del estado antiguo únicamente cuando no había personalizaciones ni partidas guardadas.
-- Control del menú fijo en el borde izquierdo, sin tarjeta ni dependencia de la barra superior: accesible aun al desplazarse por la Pokédex.
-- Shiny y Living Dex muestran una opción deshabilitada para «Solo mostrar Pokémon obtenibles en mis juegos», indicando que el filtro todavía está pendiente de los datos verificados de disponibilidad.
-
-
-### Juegos y partidas; navegación plegable
-
-- Menú lateral desplegable desde la barra superior, cerrado de forma predeterminada para liberar el ancho central y con preferencia de apertura guardada en el navegador.
-- Nueva sección Juegos y partidas basada en el catálogo existente; permite marcar juegos y crear, renombrar o eliminar partidas individuales con Shiny Charm propio.
-- Bank utiliza el selector de partidas configuradas para las tareas nuevas y permite filtrar por partida; las tareas heredadas conservan su juego hasta que el usuario les asigne una partida.
-- Migración aditiva de `game_saves` y `bank_tasks.save_id`; respaldo JSON compatible con versiones anteriores. No se modifican contadores de HOME ni vínculos de Pokédex.
-- Validaciones y pruebas para impedir borrar partidas con tareas asociadas o inventar asignaciones a partidas.
-
-
-### Preparación de v0.2: Bank como TODO list editable
-
-- Crear, editar o eliminar tareas Bank desde la interfaz; editar juego, Pokémon, forma, condición shiny/OT, notas y cantidades.
-- Clasificación explícita «Solo Bank» (por defecto, incluyendo importadas) o «En Shiny/Living Dex», con selector de objetivo real y vínculo reversible.
-- Migración SQLite aditiva `bank_tasks.goal_id` y compatibilidad de respaldo con versiones anteriores.
-- La asociación nunca sincroniza ni suma contadores de HOME. Pruebas sintéticas de CRUD, vínculos y migración sin publicar progreso personal.
-- Se cierra documentalmente la auditoría de sprites del 17/11 (631 en caché, 7 sin comprobar y 0 fuentes agotadas; revisión visual confirmada por el usuario).
-- Se documenta el flujo obligatorio `rama desde develop → PR a develop → pruebas → main solo para release`.
-
-
-- Importación AustinJohn: los estados 0/1/EVO del Excel actualizan HOME y EVO aunque hubiera progreso anterior. Vista previa y confirmación explican las reducciones de cantidad; se elimina el selector de modos. NOT conserva su significado independiente.
-
-- EVO importa la evolución pendiente en la fila objetivo sin sumar HOME. Incluye edición, filtro, migración aditiva y compatibilidad con respaldos anteriores.
-- Paginación en la cabecera persistente junto a un buscador compacto; referencias de assets actualizadas para renovar la caché del navegador.
-
-- Corregidas cuatro rutas de sprites detectadas por la auditoría local: Deerling (Fall), Sawsbuck (Fall), Dudunsparce (3 Segment) shiny y Pikachu World Cap normal.
-- Alias ajustados a los nombres reales de Showdown (`autumn`, `threesegment`) y respaldo HOME exacto para World Cap. Se conserva la prohibición de usar un render normal en la Shiny Dex.
-- Alias adicionales para Unown A, Oricorio Baile y Minior Red Core (forma base en Showdown), correspondientes a 5 registros con 404 y uno aún sin comprobar de la segunda auditoría.
-- Cinco pruebas de regresión nuevas; sin cambios en SQLite, progresos ni caché existente.
-
-
-- Auditoría reproducible de sprites: inventario offline de caché, pruebas de regresión y comprobación online opcional con límite explícito.
-- Guía `docs/SPRITES.md` y actualización de README, arquitectura, roadmap e instrucciones de releases para el estado publicado v0.1.99.
-- Sin cambios de base de datos, API, sprites descargados ni progreso personal.
-
-
-- Demo ficticia temporal y aislada del progreso personal.
-- CI ampliado y releases en borrador con etiquetas SemVer y checksums.
-- Licencia MIT, atribuciones y copia pública sin respaldos ni capturas heredadas.
+- Menú lateral plegable con control fijo y buscador compacto con paginación en la cabecera. El filtro Dex por disponibilidad de juegos aparece deshabilitado hasta contar con datos verificados.
+- Auditoría reproducible de sprites en modo local, corrección de alias para formas especiales y marcadores para formas sin imagen exacta. Ver la [guía de sprites](docs/SPRITES.md).
 
 ## 0.1.99 — 2026-11-13
 
@@ -90,8 +43,6 @@
 - `0` significa al menos un ejemplar: no completa automáticamente objetivos de varias copias. `1` puede preservar progreso local o restablecer a pendiente si se elige explícitamente el modo de igualación.
 - Ningún progreso personal se incluye en el código publicable. No se modifica el Excel original ni las tareas Bank y cacerías.
 - Pruebas de interpretación NOT, preservación de cantidades y particularidades de formas; documentación y capturas actualizadas.
-
-# Historial de cambios
 
 ## 0.1.8 — 2026-11-12
 
