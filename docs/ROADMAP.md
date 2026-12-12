@@ -41,14 +41,12 @@ El filtro de la Dex por juegos disponibles figura como «Próximamente». Su imp
 
 ## v0.3 — Cacerías avanzadas
 
-Cada cacería nueva tiene un objetivo, un juego y un método. Distintas partidas del mismo juego pueden contribuir al mismo objetivo. Ver la [propuesta de modelo y migración](CACERIAS_03.md).
+Cada cacería tiene un objetivo, un juego y un método. Puede empezar sin partida y sumar los intentos de varias partidas del mismo juego.
 
-- [ ] **Historial anterior.** Conservar cada cacería, sus intentos, fases conocidas y sin intento, estado y probabilidades al actualizar SQLite, restaurar JSON o importar desde Excel.
-- [ ] **Instancias.** Admitir partidas opcionales, contadores independientes y totales por cacería. Permitir elegir qué instancia recibe los intentos cuando hay varias activas.
-- [ ] **Sesiones y fases.** Registrar intentos y duración manual por sesión. Anotar la especie del shiny secundario de forma opcional y permitir varias fases por sesión.
-- [ ] **Métodos.** Empezar con Personalizado y Dynamax Adventures. En DA, contar solo aventuras terminadas como intentos efectivos del objetivo. Aplicar reglas verificadas por juego y Shiny Charm de la partida.
-- [ ] **Estadísticas.** Mostrar tiempos observados y estimados, ritmo y probabilidad acumulada individual y global. Conservar las condiciones de los intentos anteriores.
-- [ ] **Validación.** Probar edición, reinicio, migración repetida y exportación/restauración sin duplicar progreso ni alterar Bank o la Dex.
+- [ ] **Seguimiento.** Elegir qué partida recibe los intentos, cargar la duración de cada sesión a mano y registrar opcionalmente la especie de cada shiny secundario (fase).
+- [ ] **Métodos.** Empezar con Personalizado y Dynamax Adventures. En este último, cada aventura terminada cuenta como un intento del objetivo.
+- [ ] **Estadísticas.** Mostrar intentos, tiempos observados y estimados y probabilidad acumulada por partida y en total, respetando las condiciones de cada sesión, incluido el Shiny Charm.
+- [ ] **Migración y respaldos.** Conservar cada cacería con su estado, intentos, probabilidades y fases, incluso las de intento desconocido. Dejar el historial sin partida y permitir completar el juego si falta. Verificar que actualizar o restaurar conserva los totales.
 
 Los demás métodos se incorporarán a medida que se utilicen y se verifiquen sus reglas. El cronómetro automático queda para más adelante.
 
