@@ -35,18 +35,22 @@ La v0.2 reúne el seguimiento de la colección y de las tareas de Bank por juego
 - [x] **Progreso en la Dex.** Vínculos con Shiny y Living Dex, conciliación de transferencias elegibles a HOME, estados de OT separados y marca EVO.
 - [x] **Navegación y compatibilidad.** Menú plegable, paginación en la cabecera y migraciones SQLite y respaldos JSON compatibles con datos anteriores.
 - [x] **Prueba de uso con datos locales.** Recorridos de la checklist probados por el usuario en una copia de sus datos, incluido el ajuste final del filtro de partidas.
-- [ ] **Publicación.** Aprobar CI de la preparación, integrar la versión en `main` y revisar el borrador de la release según la [guía de publicación](RELEASING.md).
+- [x] **Publicación.** [v0.2.0](https://github.com/Facundo-Maier/OptPoke/releases/tag/v0.2.0).
 
 El filtro de la Dex por juegos disponibles figura como «Próximamente». Su implementación con datos de disponibilidad verificados está prevista para la v0.4.
 
 ## v0.3 — Cacerías avanzadas
 
-**Objetivo:** registrar el historial de una cacería y ofrecer cálculos adecuados al método utilizado.
+Cada cacería nueva tiene un objetivo, un juego y un método. Distintas partidas del mismo juego pueden contribuir al mismo objetivo. Ver la [propuesta de modelo y migración](CACERIAS_03.md).
 
-- [ ] Sesiones, fases y contadores, conservando los intentos y las fases sin intento conocido.
-- [ ] Tiempos por intento editables y estadísticas de tiempo previsto y observado, con supuestos visibles.
-- [ ] Probabilidades variables por método cuando existan reglas comprobadas (por ejemplo, SOS o cadenas); indicar cuándo solo es válida la probabilidad fija.
-- [ ] Probar persistencia, edición y recuperación del historial sin alterar datos de otras secciones.
+- [ ] **Historial anterior.** Conservar cada cacería, sus intentos, fases conocidas y sin intento, estado y probabilidades al actualizar SQLite, restaurar JSON o importar desde Excel.
+- [ ] **Instancias.** Admitir partidas opcionales, contadores independientes y totales por cacería. Permitir elegir qué instancia recibe los intentos cuando hay varias activas.
+- [ ] **Sesiones y fases.** Registrar intentos y duración manual por sesión. Anotar la especie del shiny secundario de forma opcional y permitir varias fases por sesión.
+- [ ] **Métodos.** Empezar con Personalizado y Dynamax Adventures. En DA, contar solo aventuras terminadas como intentos efectivos del objetivo. Aplicar reglas verificadas por juego y Shiny Charm de la partida.
+- [ ] **Estadísticas.** Mostrar tiempos observados y estimados, ritmo y probabilidad acumulada individual y global. Conservar las condiciones de los intentos anteriores.
+- [ ] **Validación.** Probar edición, reinicio, migración repetida y exportación/restauración sin duplicar progreso ni alterar Bank o la Dex.
+
+Los demás métodos se incorporarán a medida que se utilicen y se verifiquen sus reglas. El cronómetro automático queda para más adelante.
 
 ## v0.4 — Comparador de métodos
 
