@@ -35,18 +35,20 @@ La v0.2 reúne el seguimiento de la colección y de las tareas de Bank por juego
 - [x] **Progreso en la Dex.** Vínculos con Shiny y Living Dex, conciliación de transferencias elegibles a HOME, estados de OT separados y marca EVO.
 - [x] **Navegación y compatibilidad.** Menú plegable, paginación en la cabecera y migraciones SQLite y respaldos JSON compatibles con datos anteriores.
 - [x] **Prueba de uso con datos locales.** Recorridos de la checklist probados por el usuario en una copia de sus datos, incluido el ajuste final del filtro de partidas.
-- [ ] **Publicación.** Aprobar CI de la preparación, integrar la versión en `main` y revisar el borrador de la release según la [guía de publicación](RELEASING.md).
+- [x] **Publicación.** [v0.2.0](https://github.com/Facundo-Maier/OptPoke/releases/tag/v0.2.0).
 
 El filtro de la Dex por juegos disponibles figura como «Próximamente». Su implementación con datos de disponibilidad verificados está prevista para la v0.4.
 
 ## v0.3 — Cacerías avanzadas
 
-**Objetivo:** registrar el historial de una cacería y ofrecer cálculos adecuados al método utilizado.
+Cada cacería tiene un objetivo, un juego y un método. Puede empezar sin partida y sumar los intentos de varias partidas del mismo juego.
 
-- [ ] Sesiones, fases y contadores, conservando los intentos y las fases sin intento conocido.
-- [ ] Tiempos por intento editables y estadísticas de tiempo previsto y observado, con supuestos visibles.
-- [ ] Probabilidades variables por método cuando existan reglas comprobadas (por ejemplo, SOS o cadenas); indicar cuándo solo es válida la probabilidad fija.
-- [ ] Probar persistencia, edición y recuperación del historial sin alterar datos de otras secciones.
+- [ ] **Seguimiento.** Elegir qué partida recibe los intentos, cargar la duración de cada sesión a mano y registrar opcionalmente la especie de cada shiny secundario (fase).
+- [ ] **Métodos.** Empezar con Personalizado y Dynamax Adventures. En este último, cada aventura terminada cuenta como un intento del objetivo.
+- [ ] **Estadísticas.** Mostrar intentos, tiempos observados y estimados y probabilidad acumulada por partida y en total, respetando las condiciones de cada sesión, incluido el Shiny Charm.
+- [ ] **Migración y respaldos.** Conservar cada cacería con su estado, intentos, probabilidades y fases, incluso las de intento desconocido. Dejar el historial sin partida y permitir completar el juego si falta. Verificar que actualizar o restaurar conserva los totales.
+
+Los demás métodos se incorporarán a medida que se utilicen y se verifiquen sus reglas. El cronómetro automático queda para más adelante.
 
 ## v0.4 — Comparador de métodos
 
