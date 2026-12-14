@@ -6,7 +6,9 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from ..games.service import list_games
 from . import service
+from .methods import methods_for_game
 
 router = APIRouter()
 
@@ -23,19 +25,30 @@ def list_hunts():
     return service.list_hunts()
 
 
+@router.get("/api/hunts/methods")
+def hunt_methods():
+    return [{"game": game["name"], "methods": methods_for_game(game["name"])}
+            for game in list_games()]
+
+
 class HuntNew(BaseModel):
     pokemon: str = Field(min_length=1, max_length=100)
     game: str = Field(default="", max_length=100)
     method: str = Field(default="", max_length=100)
-    probability: float = Field(gt=0, le=1)
+    method_key: str | None = None
+    save_id: int | None = Field(default=None, gt=0)
+    shiny_charm: bool = False
+    probability: float | None = Field(default=None, gt=0, le=1)
     seconds_per_attempt: float | None = Field(default=None, gt=0)
 
 
 @router.post("/api/hunts", status_code=201)
 def create_hunt(data: HuntNew):
     """Validar la solicitud y crear una cacería activa."""
-    return service.create_hunt(data.pokemon, data.game, data.method,
-                               data.probability, data.seconds_per_attempt)
+    try:
+        return service.create_hunt(**data.model_dump())
+    except service.HuntError as exc:
+        raise _http_error(exc) from exc
 
 
 class HuntPatch(BaseModel):

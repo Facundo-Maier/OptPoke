@@ -548,16 +548,66 @@ async function renderHunts(){
     }));
   });
 }
-function createHuntModal(){
+async function createHuntModal(){
+  let catalog,profiles;
+  try{
+    [catalog,profiles]=await Promise.all([request('/api/hunts/methods'),request('/api/game-saves')]);
+  }catch(error){toast(error.message);return;}
+  if(state.page!=='hunts')return;
   modal('Nueva cacería',`<form id="hunt-form"><div class="form-grid"><div class="field full"><label>Pokémon</label><input id="h-name" class="control" placeholder="Ej. Tapu Koko" maxlength="100" required></div>
-    <div class="field"><label>Juego</label><input id="h-game" class="control" placeholder="Ej. Shield"></div><div class="field"><label>Método</label><input id="h-method" class="control" placeholder="Ej. Dynamax Adventures"></div>
+    <div class="field"><label for="h-game">Juego</label><select id="h-game" class="control" required><option value="">Elegí un juego</option>${catalog.map(item=>`<option>${html(item.game)}</option>`).join('')}</select></div>
+    <div class="field"><label for="h-method">Método</label><select id="h-method" class="control" required disabled></select></div>
+    <div class="field full" id="h-custom"><label for="h-label">Nombre del método (opcional)</label><input id="h-label" class="control" maxlength="100" placeholder="Ej. Resets"></div>
+    <div class="field full hidden" id="h-settings">
+      <label for="h-profile">Usar Shiny Charm de una partida</label><select id="h-profile" class="control"></select>
+      <label><input type="checkbox" id="h-charm"> Shiny Charm</label>
+      <small>La partida solo determina la probabilidad inicial. En Dynamax Adventures, contá un intento por aventura terminada.</small>
+    </div>
     <div class="field"><label>Probabilidad: 1 entre…</label><input id="h-denom" class="control" type="number" min="1" step="any" value="4096" required></div>
     <div class="field"><label>Segundos por intento (opcional)</label><input id="h-seconds" class="control" type="number" min="0.01" step="any" placeholder="Ej. 35"></div></div>
     <div class="form-actions"><button type="button" id="cancel-hunt" class="btn">Cancelar</button><button type="submit" class="btn btn-primary">Crear</button></div></form>`);
+  const game=$('#h-game'),method=$('#h-method'),profile=$('#h-profile');
+  const charm=$('#h-charm'),denominator=$('#h-denom');
+  let methods=[],customOdds=denominator.value;
+  function updateOdds(){
+    const rule=methods.find(item=>item.key===method.value);
+    const preset=Boolean(rule?.denominator);
+    $('#h-custom').classList.toggle('hidden',preset);
+    $('#h-settings').classList.toggle('hidden',!preset);
+    denominator.readOnly=preset;
+    const save=profiles.items.find(item=>String(item.id)===profile.value);
+    charm.disabled=Boolean(save);
+    if(save)charm.checked=Boolean(save.shiny_charm);
+    denominator.value=preset?(charm.checked?rule.charm_denominator:rule.denominator):customOdds;
+  }
+  game.addEventListener('change',()=>{
+    methods=catalog.find(item=>item.game===game.value)?.methods||[];
+    method.innerHTML=methods.map(item=>`<option value="${html(item.key)}">${html(item.name)}</option>`).join('');
+    method.disabled=!methods.length;
+    profile.innerHTML='<option value="">Configurar manualmente</option>'+profiles.items
+      .filter(item=>item.game===game.value)
+      .map(item=>`<option value="${item.id}">${html(item.name)}</option>`).join('');
+    charm.checked=false;
+    updateOdds();
+  });
+  denominator.addEventListener('input',()=>{customOdds=denominator.value;});
+  for(const control of [method,profile,charm])control.addEventListener('change',updateOdds);
   $('#cancel-hunt').addEventListener('click',closeModal);
   $('#hunt-form').addEventListener('submit',async e=>{
-    e.preventDefault();try{const denominator=Number($('#h-denom').value);if(denominator<1)throw Error('Denominador inválido');
-      await request('/api/hunts',{method:'POST',body:JSON.stringify({pokemon:$('#h-name').value,game:$('#h-game').value,method:$('#h-method').value,probability:1/denominator,seconds_per_attempt:$('#h-seconds').value?Number($('#h-seconds').value):null})});closeModal();toast('Cacería creada');await renderHunts();}catch(err){toast(err.message)}
+    e.preventDefault();
+    const data={pokemon:$('#h-name').value,game:game.value,method_key:method.value,
+      seconds_per_attempt:Number($('#h-seconds').value)||null};
+    if(method.value==='custom'){
+      data.method=$('#h-label').value;
+      data.probability=1/Number(denominator.value);
+    }else{
+      data.save_id=Number(profile.value)||null;
+      data.shiny_charm=charm.checked;
+    }
+    try{
+      await request('/api/hunts',{method:'POST',body:JSON.stringify(data)});
+      closeModal();toast('Cacería creada');await renderHunts();
+    }catch(err){toast(err.message)}
   });
 }
 function editHuntModal(hunt){
