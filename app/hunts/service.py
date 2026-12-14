@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from . import repository
+from .methods import methods_for_game
+from ..games import repository as games
 from .probability import cumulative_probability
 from ..storage.connection import connect
 
@@ -28,10 +30,32 @@ def list_hunts() -> list[dict]:
     return hunts
 
 
-def create_hunt(pokemon: str, game: str, method: str, probability: float,
-                seconds_per_attempt: float | None) -> dict:
-    """Crear una cacería activa con textos recortados; devolver la fila sin cálculos."""
+def create_hunt(pokemon: str, game: str, method: str, probability: float | None,
+                seconds_per_attempt: float | None, method_key: str | None = None,
+                save_id: int | None = None, shiny_charm: bool = False) -> dict:
+    """Fijar la tasa inicial y admitir altas antiguas con método de texto libre."""
+    game = game.strip()
+    method = method.strip()
     with connect() as db:
+        if method_key is not None:
+            if not games.get_game(db, game):
+                raise InvalidHuntChange("Elegí un juego del catálogo")
+            options = methods_for_game(game)
+            rule = next((item for item in options if item["key"] == method_key), None)
+            if not rule:
+                raise InvalidHuntChange("Método incompatible con el juego")
+            if method_key == "custom":
+                method = method or rule["name"]
+            else:
+                if save_id is not None:
+                    save = games.get_save(db, save_id)
+                    if not save or save["game"] != game:
+                        raise InvalidHuntChange("La partida debe pertenecer al juego elegido")
+                    shiny_charm = bool(save["shiny_charm"])
+                method = rule["name"]
+                probability = 1 / rule["charm_denominator" if shiny_charm else "denominator"]
+        if probability is None:
+            raise InvalidHuntChange("Indicá la probabilidad por intento")
         return repository.create_hunt(db, pokemon.strip(), game.strip(), method.strip(),
                                       probability, seconds_per_attempt)
 

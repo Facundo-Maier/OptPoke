@@ -9,6 +9,44 @@ const js=fs.readFileSync(path.join(root,'static/app.js'),'utf8');
 const html=fs.readFileSync(path.join(root,'static/index.html'),'utf8');
 const css=fs.readFileSync(path.join(root,'static/styles.css'),'utf8');
 
+test('hunt form filters profiles and restores custom odds when changing games',async()=>{
+  const elements=new Map();
+  function $(id){
+    if(!elements.has(id))elements.set(id,{
+      value:'',classList:{toggle(){}},
+      addEventListener(type,handler){this[type]=handler;},
+      set innerHTML(markup){
+        this.options=markup;
+        this.value=markup.match(/value="([^"]*)"/)?.[1]||'';
+      }
+    });
+    return elements.get(id);
+  }
+  const custom={key:'custom',name:'Personalizado'};
+  const catalog=[
+    {game:'Sword',methods:[custom,{key:'da',name:'DA',denominator:300,charm_denominator:100}]},
+    {game:'Crystal',methods:[custom]},
+  ];
+  const items=[{id:1,game:'Sword',name:'Alpha',shiny_charm:1},
+    {id:2,game:'Crystal',name:'Beta',shiny_charm:0}];
+  const context=vm.createContext({$,state:{page:'hunts'},html:String,modal(){},closeModal(){},
+    request:async url=>url==='/api/hunts/methods'?catalog:{items}});
+  vm.runInContext(js.slice(js.indexOf('async function createHuntModal'),js.indexOf('function editHuntModal')),context);
+  await context.createHuntModal();
+  const game=$('#h-game'),method=$('#h-method'),profile=$('#h-profile'),odds=$('#h-denom');
+  game.value='Sword';game.change();
+  odds.value='8192';odds.input();
+  method.value='da';method.change();
+  assert.equal(odds.value,300);
+  assert.doesNotMatch(profile.options,/Beta/);
+  profile.value='1';profile.change();
+  assert.equal(odds.value,100);
+  game.value='Crystal';game.change();
+  assert.doesNotMatch(method.options,/DA/);
+  assert.equal(odds.value,'8192');
+  assert.equal(odds.readOnly,false);
+});
+
 test('sidebar can open and collapse with an accessible persistent toggle',()=>{
   assert.doesNotThrow(()=>new vm.Script(js));
   assert.match(html,/id="sidebar-toggle"[^>]+aria-expanded="false"/);
