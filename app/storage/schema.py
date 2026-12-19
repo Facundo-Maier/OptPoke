@@ -68,6 +68,8 @@ CREATE TABLE IF NOT EXISTS hunt_phases (
     id INTEGER PRIMARY KEY,
     hunt_id INTEGER NOT NULL REFERENCES hunts(id) ON DELETE CASCADE,
     at_attempt INTEGER NOT NULL CHECK (at_attempt >= 0),
+    recorded_at TEXT,
+    attempts_by_save TEXT,
     note TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS games (
@@ -81,6 +83,13 @@ CREATE TABLE IF NOT EXISTS game_saves (
     name TEXT NOT NULL COLLATE NOCASE CHECK (length(trim(name)) BETWEEN 1 AND 80),
     shiny_charm INTEGER NOT NULL DEFAULT 0 CHECK (shiny_charm IN (0,1)),
     UNIQUE(game,name)
+);
+CREATE TABLE IF NOT EXISTS hunt_instances (
+    hunt_id INTEGER NOT NULL REFERENCES hunts(id) ON DELETE CASCADE,
+    save_id INTEGER NOT NULL REFERENCES game_saves(id),
+    attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    probability REAL NOT NULL CHECK (probability BETWEEN 0 AND 1),
+    PRIMARY KEY(hunt_id, save_id)
 );
 CREATE TABLE IF NOT EXISTS import_history (
     digest TEXT PRIMARY KEY,

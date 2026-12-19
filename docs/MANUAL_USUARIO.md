@@ -29,6 +29,14 @@ Con OT **Sin indicar**, las transferencias no se acreditan; tampoco cuentan los 
 
 Las tareas antiguas no se acreditan retroactivamente al actualizar la aplicación. La conciliación usa cantidades declaradas por el usuario: no verifica la identidad de cada Pokémon ni consulta partidas o HOME.
 
+## Cacerías
+
+Podés elegir una partida al crear la cacería o usar **Vincular partida** más adelante. Si una cacería importada carece de juego, la primera partida lo define. Cada partida del mismo juego tiene su contador. Elegí la partida y pulsá **+** o **−** una vez por intento, o mantené el botón apretado para repetir.
+
+Usá **Registrar phase** cuando aparezca un shiny secundario. **Historial de phases** muestra el intento global, la nota y la fecha de registro cuando se conoce. **Phase actual** acumula la probabilidad del objetivo desde la última phase con intento conocido. La probabilidad global abarca toda la cacería. Si faltan datos para repartir los intentos entre partidas con distintas probabilidades, verás «Sin datos suficientes».
+
+Los intentos anteriores aparecen en **Sin partida asignada**. Al vincular una partida podés asignarle esos intentos con su probabilidad histórica o empezar en cero y conservarlos aparte. En Dynamax Adventures, una partida nueva que empieza en cero toma la probabilidad según su Shiny Charm. Cada aventura terminada cuenta como un intento.
+
 ## Importación y respaldos
 
 En **Configuración** se importan por separado los archivos XLSX de Shiny y Living, siempre con vista previa y confirmación. En las filas incluidas, el Excel prevalece para HOME y EVO: `0` marca un ejemplar En HOME; `1` y `EVO` dejan cero. `NOT` marca OT ajeno, sin afirmar posesión. Los objetivos ausentes no se modifican. Cada fila reconocida con estado `0`, `1` o `EVO` reemplaza los aportes Bank anteriores, incluso cuando su cantidad visible ya coincide. La vista previa muestra cuántos aportes Bank absorbe el Excel. Una nota editada después no los vuelve a sumar; para registrar otra transferencia, aumentá el contador «En HOME» de la tarea.

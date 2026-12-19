@@ -1,6 +1,106 @@
 """Contratos HTTP que deben conservarse al extraer el módulo de cacerías."""
 
 
+def test_delete_phase_is_scoped_and_recalculates_current_probability(client):
+    def create():
+        hunt = client.post("/api/hunts", json={"pokemon": "Mew", "probability": .1}).json()
+        return f"/api/hunts/{hunt['id']}"
+
+    other, hunt = create(), create()
+    client.patch(hunt, json={"attempts": 20})
+    for attempt in (5, 15, 15):
+        client.post(hunt + "/phases", json={"at_attempt": attempt})
+    initial = client.get("/api/hunts").json()[0]
+    first, second, last = initial["phases"]
+    target = f"/phases/{last['id']}"
+    assert client.delete(other + target).status_code == 404
+    assert client.delete(hunt + target).status_code == 200
+    assert client.delete(hunt + target).status_code == 404
+    assert client.get("/api/hunts").json()[0]["phases"] == [first, second]
+    client.delete(f"{hunt}/phases/{second['id']}")
+    current = client.get("/api/hunts").json()[0]
+    assert current["recorded_phases"] == 1 and current["phase_attempts"] == 15
+    assert abs(current["phase_cumulative"] - (1 - .9**15)) < 1e-12
+    assert current["attempts"] == 20 and current["cumulative"] == initial["cumulative"]
+    client.delete(f"{hunt}/phases/{first['id']}")
+    assert client.get("/api/hunts").json()[0]["phase_cumulative"] == initial["cumulative"]
+
+
+def test_remove_unknown_phase_only_once(client):
+    hunt = client.post("/api/hunts", json={"pokemon": "Mew", "probability": .1}).json()
+    backup = client.get("/api/backup").json()
+    backup["data"]["hunts"][0]["unknown_phases"] = 2
+    assert client.post("/api/backup", json=backup).status_code == 200
+    url = f"/api/hunts/{hunt['id']}/phases/unknown?expected=2"
+    assert client.delete(url).status_code == 200
+    assert client.delete(url).status_code == 422
+    assert client.get("/api/hunts").json()[0]["recorded_phases"] == 1
+
+
+def test_instances_preserve_history_and_combine_odds(client):
+    client.patch("/api/games/Sword", json={"available": True})
+    saves = [client.post("/api/game-saves", json={
+        "game": "Sword", "name": name, "shiny_charm": charm}).json()["id"]
+        for name, charm in [("A", False), ("B", True)]]
+    hunt = client.post("/api/hunts", json={
+        "pokemon": "Lugia", "method": "Dynamax Adventures", "probability": 1/300}).json()
+    url = f"/api/hunts/{hunt['id']}"
+    client.patch(url, json={"attempts": 120})
+    client.post(url + "/phases", json={"at_attempt": 35, "note": "Fase"})
+    old = client.get("/api/backup").json()
+    assert old["version"] == 1 and "hunt_instances" not in old["data"]
+    assert client.post("/api/backup", json=old).status_code == 200
+    link = url + "/instances"
+    result = client.post(link, json={"save_id": saves[1]}).json()
+    assert result["game"] == "Sword"
+    assert [i["attempts"] for i in result["instances"]] == [0, 120]
+    assert client.post(link, json={"save_id": saves[1]}).status_code == 422
+    assert client.post(link, json={"save_id": saves[0], "assign_history": True}).status_code == 201
+    assert client.patch(url, json={"delta": 1}).status_code == 422
+    assert client.patch(url, json={"delta": -1, "save_id": saves[1]}).status_code == 422
+    result = client.patch(url, json={"delta": 80, "save_id": saves[1]}).json()
+    assert result["attempts"] == 200
+    assert abs(result["cumulative"] - (1 - (299/300)**120 * .99**80)) < 1e-12
+    assert result["phase_attempts"] == 165
+    assert abs(result["phase_cumulative"] - (1 - (299/300)**85 * .99**80)) < 1e-12
+    client.post(url + "/phases", json={"at_attempt": 200, "note": "Golduck"})
+    result = client.patch(url, json={"delta": 3, "save_id": saves[1]}).json()
+    assert result["phase_attempts"] == 3
+    assert abs(result["phase_cumulative"] - (1 - .99**3)) < 1e-12
+    assert client.delete(f"/api/game-saves/{saves[0]}").status_code == 409
+    backup = client.get("/api/backup").json()
+    assert backup["version"] == 2
+    assert client.post("/api/backup", json=backup).status_code == 200
+    backup["data"]["hunt_instances"][0]["attempts"] = 999
+    assert client.post("/api/backup", json=backup).status_code == 422
+    restored = client.get("/api/hunts").json()[0]
+    assert restored["recorded_phases"] == 2
+    assert restored["phases"][-1]["note"] == "Golduck"
+    assert restored["phases"][-1]["recorded_at"].endswith("Z")
+    assert restored["phase_cumulative"] == result["phase_cumulative"]
+    assert restored["instances"] == result["instances"]
+
+
+def test_phase_probability_resets_without_changing_global_and_reads_old_logs(client):
+    hunt = client.post("/api/hunts", json={"pokemon": "Mew", "probability": .1}).json()
+    url = f"/api/hunts/{hunt['id']}"
+    before = client.patch(url, json={"delta": 10}).json()
+    assert before["phase_cumulative"] == before["cumulative"]
+    client.post(url + "/phases", json={"at_attempt": 10, "note": "A"})
+    after = client.get("/api/hunts").json()[0]
+    assert after["phase_cumulative"] == 0 and after["cumulative"] == before["cumulative"]
+    client.post(url + "/phases", json={"at_attempt": 4, "note": "B"})
+    backup = client.get("/api/backup").json()
+    for phase in backup["data"]["hunt_phases"]:
+        del phase["recorded_at"], phase["attempts_by_save"]
+    assert client.post("/api/backup", json=backup).status_code == 200
+    current = client.patch(url, json={"delta": 2}).json()
+    assert [p["note"] for p in current["phases"]] == ["B", "A"]
+    assert current["phases"][0]["recorded_at"] is None
+    assert current["phase_attempts"] == 2
+    assert abs(current["phase_cumulative"] - .19) < 1e-12
+
+
 def test_methods_by_game_and_custom_hunts(client):
     catalog = client.get("/api/hunts/methods").json()
     keys = {row["game"]: [m["key"] for m in row["methods"]] for row in catalog}

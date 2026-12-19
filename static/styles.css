@@ -463,3 +463,19 @@ button.dex-status:hover{background:#38583c;border-color:#729457}
 .dex-games-filter-planned label{display:inline-flex;align-items:center;gap:7px;cursor:not-allowed}
 .dex-games-filter-planned input{accent-color:var(--accent);cursor:not-allowed}
 .dex-games-filter-planned span{color:var(--subtle);font-size:10px}
+.hunt-meta .tag{gap:.35em}
+.counter-action{touch-action:none;user-select:none;-webkit-touch-callout:none}
+.phase-log{margin-top:16px;padding-top:12px;border-top:1px solid var(--border-soft);font-size:13px}
+.phase-log summary{cursor:pointer;color:var(--accent)}
+.phase-log ul{list-style:none;padding:0;max-height:16rem;overflow:auto;margin-bottom:0}
+.phase-log li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;overflow-wrap:anywhere}
+.phase-log li>div{min-width:0}
+[data-fold].is-folded>:not(:first-child),[data-fold].is-folded .game-checks,
+[data-fold].is-folded .panel-header .tiny:not(span){display:none}
+[data-fold].is-folded{padding-block:12px}
+[data-fold].is-folded .panel-header{margin-bottom:0}
+[data-fold]>.panel-header,[data-fold]>.hunt-card-top{flex-wrap:wrap;gap:10px}
+[data-fold]>.hunt-card-top>div:first-child,[data-fold]>.panel-header>div:first-child{flex:1;min-width:130px}
+.fold-all{justify-self:end;display:block;margin-left:auto}
+.fold-card{flex-shrink:0}
+.phase-log small{display:block;color:var(--muted);margin-top:4px}

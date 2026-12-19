@@ -51,7 +51,21 @@ def create_hunt(data: HuntNew):
         raise _http_error(exc) from exc
 
 
+class InstanceNew(BaseModel):
+    save_id: int = Field(gt=0)
+    assign_history: bool = False
+
+
+@router.post("/api/hunts/{hunt_id}/instances", status_code=201)
+def add_instance(hunt_id: int, data: InstanceNew):
+    try:
+        return service.add_instance(hunt_id, data.save_id, data.assign_history)
+    except service.HuntError as exc:
+        raise _http_error(exc) from exc
+
+
 class HuntPatch(BaseModel):
+    save_id: int | None = Field(default=None, ge=0)
     delta: int | None = Field(default=None, ge=-100000, le=100000)
     attempts: int | None = Field(default=None, ge=0)
     probability: float | None = Field(default=None, gt=0, le=1)
@@ -79,6 +93,22 @@ def add_phase(hunt_id: int, phase: PhaseNew):
     """Traducir errores de fase ausente o futura a HTTP."""
     try:
         return service.add_phase(hunt_id, phase.at_attempt, phase.note)
+    except service.HuntError as exc:
+        raise _http_error(exc) from exc
+
+
+@router.delete("/api/hunts/{hunt_id}/phases/unknown")
+def remove_unknown_phase(hunt_id: int, expected: int):
+    try:
+        return service.remove_unknown_phase(hunt_id, expected)
+    except service.HuntError as exc:
+        raise _http_error(exc) from exc
+
+
+@router.delete("/api/hunts/{hunt_id}/phases/{phase_id}")
+def delete_phase(hunt_id: int, phase_id: int):
+    try:
+        return service.delete_phase(hunt_id, phase_id)
     except service.HuntError as exc:
         raise _http_error(exc) from exc
 

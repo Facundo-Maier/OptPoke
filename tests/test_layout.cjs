@@ -5,6 +5,36 @@ const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const src = name => readFileSync(join(__dirname,'../static',name),'utf8');
 
+test('folding cards survives list redraws and stays independent across sections',()=>{
+  const app=src('app.js');
+  const context={document:{createElement:()=>({
+    setAttribute(name,value){this[name]=value;},
+    addEventListener(name,handler){this[name]=handler;},
+  })}};
+  require('node:vm').runInNewContext(app.slice(app.indexOf('const foldedCards='),app.indexOf('async function loadBankTable()')),context);
+  function render(section){
+    const cards=[1,2].map(id=>({
+      dataset:{fold:section+'-'+id},
+      classList:{toggle(name,value){this[name]=value;}},
+      firstElementChild:{
+        append(button){this.button=button;},
+        querySelector:()=>({textContent:String(id)}),
+      },
+    }));
+    const root={querySelectorAll:()=>cards,prepend(button){this.all=button;}};
+    context.setupCardFolding(root);
+    return {cards,all:root.all};
+  }
+  const hunts=render('hunt');
+  hunts.cards[0].firstElementChild.button.click();
+  assert.equal(render('hunt').cards[0].classList['is-folded'],true);
+  assert.equal(render('bank').cards[0].classList['is-folded'],false);
+  hunts.all.click();
+  assert.equal(hunts.all.textContent,'Expandir todas');
+  hunts.all.click();
+  assert.ok(hunts.cards.every(card=>card.firstElementChild.button['aria-expanded']==='true'));
+});
+
 test('Both Pokédex views share a sticky header while the list uses normal document scroll', () => {
   const app = src('app.js');
   const css = src('styles.css');
