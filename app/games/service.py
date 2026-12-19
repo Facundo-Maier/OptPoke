@@ -107,4 +107,7 @@ def delete_save(save_id: int) -> None:
             raise GameNotFound("Partida no encontrada")
         if repository.count_bank_tasks_for_save(db, save_id):
             raise GameConflict("Esta partida tiene tareas de Bank; reasignalas antes de eliminarla")
-        repository.delete_save(db, save_id)
+        try:
+            repository.delete_save(db, save_id)
+        except sqlite3.IntegrityError as exc:
+            raise GameConflict("Esta partida tiene cacerías asociadas") from exc

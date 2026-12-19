@@ -18,6 +18,22 @@ def get_hunt(db: sqlite3.Connection, hunt_id: int) -> dict | None:
     return dict(row) if row else None
 
 
+def instances(db, hunt_id):
+    return [dict(row) for row in db.execute(
+        """SELECT i.*, s.name FROM hunt_instances i JOIN game_saves s ON s.id=i.save_id
+           WHERE hunt_id=? ORDER BY i.save_id""", (hunt_id,))]
+
+
+def add_instance(db, hunt_id, save_id, attempts, probability):
+    db.execute("INSERT INTO hunt_instances(hunt_id,save_id,attempts,probability) VALUES (?,?,?,?)",
+               (hunt_id, save_id, attempts, probability))
+
+
+def update_instance(db, hunt_id, save_id, attempts, probability):
+    db.execute("UPDATE hunt_instances SET attempts=?, probability=? WHERE hunt_id=? AND save_id=?",
+               (attempts, probability, hunt_id, save_id))
+
+
 def create_hunt(db: sqlite3.Connection, pokemon: str, game: str, method: str,
                 probability: float, seconds_per_attempt: float | None) -> dict:
     """Insertar una cacería activa y devolver la fila creada, sin hacer commit."""

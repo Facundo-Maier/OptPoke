@@ -20,13 +20,30 @@ class InvalidHuntChange(HuntError):
     """La operación solicitada contradice los contadores o campos existentes."""
 
 
+def _with_instances(db, hunt):
+    # El total histórico incluye los intentos que aún no tienen partida.
+    rows = repository.instances(db, hunt["id"])
+    remaining = hunt["attempts"] - sum(row["attempts"] for row in rows)
+    if remaining or not rows:
+        rows.append({"save_id": 0, "name": "Sin partida asignada",
+                     "attempts": remaining, "probability": hunt["probability"]})
+    hunt["instances"] = rows
+    failure = 1.0
+    for row in rows:
+        row["cumulative"] = cumulative_probability(row["probability"], row["attempts"])
+        failure *= 1 - row["cumulative"]
+    hunt["cumulative"] = rows[0]["cumulative"] if len(rows) == 1 else 1 - failure
+    return hunt
+
+
 def list_hunts() -> list[dict]:
     """Listar cacerías con fases totales y probabilidad acumulada; no escribe."""
     with connect() as db:
+        db.execute("BEGIN")
         hunts = repository.list_hunts(db)
-    for hunt in hunts:
-        hunt["recorded_phases"] += hunt["unknown_phases"]
-        hunt["cumulative"] = cumulative_probability(hunt["probability"], hunt["attempts"])
+        for hunt in hunts:
+            hunt["recorded_phases"] += hunt["unknown_phases"]
+            _with_instances(db, hunt)
     return hunts
 
 
@@ -37,6 +54,12 @@ def create_hunt(pokemon: str, game: str, method: str, probability: float | None,
     game = game.strip()
     method = method.strip()
     with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        if save_id is not None:
+            save = games.get_save(db, save_id)
+            if not save or save["game"] != game:
+                raise InvalidHuntChange("La partida debe pertenecer al juego elegido")
+            shiny_charm = bool(save["shiny_charm"])
         if method_key is not None:
             if not games.get_game(db, game):
                 raise InvalidHuntChange("Elegí un juego del catálogo")
@@ -47,17 +70,42 @@ def create_hunt(pokemon: str, game: str, method: str, probability: float | None,
             if method_key == "custom":
                 method = method or rule["name"]
             else:
-                if save_id is not None:
-                    save = games.get_save(db, save_id)
-                    if not save or save["game"] != game:
-                        raise InvalidHuntChange("La partida debe pertenecer al juego elegido")
-                    shiny_charm = bool(save["shiny_charm"])
                 method = rule["name"]
                 probability = 1 / rule["charm_denominator" if shiny_charm else "denominator"]
         if probability is None:
             raise InvalidHuntChange("Indicá la probabilidad por intento")
-        return repository.create_hunt(db, pokemon.strip(), game.strip(), method.strip(),
-                                      probability, seconds_per_attempt)
+        hunt = repository.create_hunt(db, pokemon.strip(), game, method, probability, seconds_per_attempt)
+        if save_id is not None:
+            repository.add_instance(db, hunt["id"], save_id, 0, probability)
+        return hunt
+
+
+def add_instance(hunt_id: int, save_id: int, assign_history: bool) -> dict:
+    with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        hunt = repository.get_hunt(db, hunt_id)
+        if not hunt:
+            raise HuntNotFound("Cacería no encontrada")
+        save = games.get_save(db, save_id)
+        if not save or (hunt["game"] and hunt["game"] != save["game"]):
+            raise InvalidHuntChange("Elegí una partida del mismo juego")
+        rows = repository.instances(db, hunt_id)
+        if any(row["save_id"] == save_id for row in rows):
+            raise InvalidHuntChange("La partida ya está vinculada")
+        remaining = hunt["attempts"] - sum(row["attempts"] for row in rows)
+        attempts = remaining if assign_history else 0
+        probability = hunt["probability"]
+        if hunt["method"] == "Dynamax Adventures":
+            rule = next((item for item in methods_for_game(save["game"])
+                         if item["key"] == "dynamax_adventures"), None)
+            if not rule:
+                raise InvalidHuntChange("Juego incompatible con Dynamax Adventures")
+            if not attempts:
+                probability = 1 / rule["charm_denominator" if save["shiny_charm"] else "denominator"]
+        if not hunt["game"]:
+            hunt = repository.update_hunt(db, hunt_id, {"game": save["game"]})
+        repository.add_instance(db, hunt_id, save_id, attempts, probability)
+        return _with_instances(db, hunt)
 
 
 def update_hunt(hunt_id: int, values: dict) -> dict:
@@ -68,6 +116,7 @@ def update_hunt(hunt_id: int, values: dict) -> dict:
     """
     values = dict(values)
     with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
         old = repository.get_hunt(db, hunt_id)
         if not old:
             raise HuntNotFound("Cacería no encontrada")
@@ -76,15 +125,29 @@ def update_hunt(hunt_id: int, values: dict) -> dict:
         delta = values.pop("delta", 0)
         if "attempts" in values and delta:
             raise InvalidHuntChange("Elegí delta o attempts, no ambos")
-        if delta:
-            values["attempts"] = old["attempts"] + delta
-        if values.get("attempts", old["attempts"]) < 0:
-            raise InvalidHuntChange("Los intentos no pueden ser negativos")
+        save_id = values.pop("save_id", None)
+        if delta or "attempts" in values or "probability" in values:
+            rows = _with_instances(db, old)["instances"]
+            if save_id is None and len(rows) == 1:
+                save_id = rows[0]["save_id"]
+            row = next((item for item in rows if item["save_id"] == save_id), None)
+            if not row:
+                raise InvalidHuntChange("Seleccioná la partida para registrar intentos")
+            count = values.get("attempts", row["attempts"] + delta)
+            if count < 0:
+                raise InvalidHuntChange("Los intentos no pueden ser negativos")
+            values["attempts"] = old["attempts"] + count - row["attempts"]
+            if values["attempts"] < old["attempts"] and any(
+                    phase["at_attempt"] > values["attempts"]
+                    for phase in repository.list_phases(db, hunt_id)):
+                raise InvalidHuntChange("El total quedaría por debajo de una fase registrada")
+            if save_id:
+                probability = values.pop("probability", row["probability"])
+                repository.update_instance(db, hunt_id, save_id, count, probability)
         if "shiny_found" in values:
             values["shiny_found"] = int(values["shiny_found"])
-        updated = repository.update_hunt(db, hunt_id, values)
-    updated["cumulative"] = cumulative_probability(updated["probability"], updated["attempts"])
-    return updated
+        updated = repository.update_hunt(db, hunt_id, values) if values else old
+        return _with_instances(db, updated)
 
 
 def add_phase(hunt_id: int, at_attempt: int, note: str) -> dict:

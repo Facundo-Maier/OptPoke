@@ -1,6 +1,41 @@
 """Contratos HTTP que deben conservarse al extraer el módulo de cacerías."""
 
 
+def test_instances_preserve_history_and_combine_odds(client):
+    client.patch("/api/games/Sword", json={"available": True})
+    saves = [client.post("/api/game-saves", json={
+        "game": "Sword", "name": name, "shiny_charm": charm}).json()["id"]
+        for name, charm in [("A", False), ("B", True)]]
+    hunt = client.post("/api/hunts", json={
+        "pokemon": "Lugia", "method": "Dynamax Adventures", "probability": 1/300}).json()
+    url = f"/api/hunts/{hunt['id']}"
+    client.patch(url, json={"attempts": 120})
+    client.post(url + "/phases", json={"at_attempt": 35, "note": "Fase"})
+    old = client.get("/api/backup").json()
+    assert old["version"] == 1 and "hunt_instances" not in old["data"]
+    assert client.post("/api/backup", json=old).status_code == 200
+    link = url + "/instances"
+    result = client.post(link, json={"save_id": saves[1]}).json()
+    assert result["game"] == "Sword"
+    assert [i["attempts"] for i in result["instances"]] == [0, 120]
+    assert client.post(link, json={"save_id": saves[1]}).status_code == 422
+    assert client.post(link, json={"save_id": saves[0], "assign_history": True}).status_code == 201
+    assert client.patch(url, json={"delta": 1}).status_code == 422
+    assert client.patch(url, json={"delta": -1, "save_id": saves[1]}).status_code == 422
+    result = client.patch(url, json={"delta": 80, "save_id": saves[1]}).json()
+    assert result["attempts"] == 200
+    assert abs(result["cumulative"] - (1 - (299/300)**120 * .99**80)) < 1e-12
+    assert client.delete(f"/api/game-saves/{saves[0]}").status_code == 409
+    backup = client.get("/api/backup").json()
+    assert backup["version"] == 2
+    assert client.post("/api/backup", json=backup).status_code == 200
+    backup["data"]["hunt_instances"][0]["attempts"] = 999
+    assert client.post("/api/backup", json=backup).status_code == 422
+    restored = client.get("/api/hunts").json()[0]
+    assert restored["recorded_phases"] == 1
+    assert restored["instances"] == result["instances"]
+
+
 def test_methods_by_game_and_custom_hunts(client):
     catalog = client.get("/api/hunts/methods").json()
     keys = {row["game"]: [m["key"] for m in row["methods"]] for row in catalog}

@@ -1,4 +1,4 @@
-"""API HTTP de exportación y restauración de respaldos JSON v1."""
+"""API HTTP de respaldos JSON v1 y v2 con instancias de cacería."""
 from __future__ import annotations
 
 import sqlite3
@@ -15,20 +15,22 @@ router = APIRouter()
 
 @router.get("/api/backup")
 def export_backup():
-    """Enviar un respaldo v1 con el mismo nombre de descarga histórico."""
+    """Enviar el respaldo con el nombre de descarga histórico."""
     return JSONResponse(export_backup_data(),
                         headers={"Content-Disposition": 'attachment; filename="optpoke-backup.json"'})
 
 
 class BackupIn(BaseModel):
     format: Literal["optpoke-backup"]
-    version: Literal[1]
+    version: Literal[1, 2]
     data: dict[str, list[dict]]
 
 
 @router.post("/api/backup")
 def restore_backup(payload: BackupIn):
-    """Validar el formato v1 y traducir errores de restauración a HTTP 422."""
+    """Verificar que los respaldos con instancias estén completos."""
+    if (payload.version == 2) != ("hunt_instances" in payload.data):
+        raise HTTPException(422, "Versión incompatible con las instancias de cacería")
     try:
         return restore_backup_data(payload.data)
     except InvalidBackup as exc:

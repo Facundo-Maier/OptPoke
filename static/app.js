@@ -522,25 +522,74 @@ function openBankTask(task=null){
     }catch(error){toast(error.message)}
   });
 }
+const huntSelections=new Map();
+let keyboardHuntId=null;
+
+async function linkHuntSave(hunt){
+  try{
+    const {items}=await request('/api/game-saves');
+    const saves=items.filter(save=>(!hunt.game||save.game===hunt.game)&&
+      !hunt.instances.some(row=>row.save_id===save.id));
+    if(!saves.length){toast('Creá una partida compatible en Juegos y partidas');return;}
+    const pending=hunt.instances.find(row=>row.save_id===0)?.attempts||0;
+    modal('Vincular partida · '+hunt.pokemon,`<form id="link-hunt">
+      <div class="field"><label for="hunt-save">Partida${hunt.game?'':' (define el juego de la cacería)'}</label>
+      <select class="control" id="hunt-save" required><option value="">Elegí una partida</option>
+      ${saves.map(save=>`<option value="${save.id}">${html(save.game)} · ${html(save.name)}</option>`).join('')}</select></div>
+      ${pending?`<p><label><input type="checkbox" id="hunt-history"> Asignar los ${nf.format(pending)} intentos sin partida y conservar su probabilidad</label></p><p class="note">Dejá la casilla vacía para empezar esta partida en cero.</p>`:''}
+      <div class="form-actions"><button class="btn" type="button" id="cancel-link">Cancelar</button><button class="btn btn-primary">Vincular</button></div></form>`);
+    $('#cancel-link').addEventListener('click',closeModal);
+    $('#link-hunt').addEventListener('submit',async event=>{
+      event.preventDefault();
+      const save_id=Number($('#hunt-save').value);
+      try{
+        await request(`/api/hunts/${hunt.id}/instances`,{method:'POST',
+          body:JSON.stringify({save_id,assign_history:Boolean($('#hunt-history')?.checked)})});
+        huntSelections.set(hunt.id,save_id);
+        closeModal();
+        await renderHunts();
+      }catch(error){toast(error.message);}
+    });
+  }catch(error){toast(error.message);}
+}
+
 async function renderHunts(){
   const hunts=await request('/api/hunts');
   app.innerHTML=head('SEGUIMIENTO DE INTENTOS','Cacerías','Contador y probabilidad acumulada. Las fases registran shiny que no eran el objetivo.',`<button id="new-hunt" class="btn btn-primary">+ Nueva cacería</button>`)+
-    `<div class="section-title">Historial y sesiones <span class="tiny">${hunts.length} cacerías</span></div><div class="hunt-list" id="hunt-list"></div>
-    <div class="notice"><strong>Cálculo actual:</strong> intentos independientes con probabilidad constante. SOS, cadenas y otros métodos variables se incorporarán con sus propias reglas verificadas.</div>`;
+    `<div class="section-title">Cacerías registradas <span class="tiny">${hunts.length} cacerías</span></div><div class="hunt-list" id="hunt-list"></div>
+    <div class="notice"><strong>Cálculo actual:</strong> intentos independientes con la probabilidad registrada para cada partida. SOS, cadenas y otros métodos variables se incorporarán con sus propias reglas verificadas.</div>`;
   $('#new-hunt').addEventListener('click',createHuntModal);
   if(!hunts.length){$('#hunt-list').innerHTML='<div class="empty"><div class="empty-icon">◉</div><strong>Todavía no hay cacerías</strong>Creá una o importá ShinyHunts.xlsm.</div>';return;}
   $('#hunt-list').innerHTML=hunts.map(h=>`<div class="hunt-card" data-hunt="${h.id}"><div class="hunt-card-top"><div><div class="kicker">${h.status==='active'?'● ACTIVA':h.status==='completed'?'✓ COMPLETADA':'○ PAUSADA'}</div><h2>${html(h.pokemon)}</h2><div class="tiny">${html(h.method||'Método sin especificar')}${h.game?' · '+html(h.game):''}</div></div><span class="tag ${h.status==='completed'?'green':''}">${nf.format(h.recorded_phases)} fases</span></div>
-    <div class="counter-area"><button class="btn counter-action" data-delta="-1" aria-label="Restar intento">−</button><div class="counter-details"><div class="big-counter">${nf.format(h.attempts)}</div><div class="tiny">INTENTOS REGISTRADOS</div></div><button class="btn btn-primary counter-action" data-delta="1" aria-label="Sumar intento">+</button></div>
-    <div class="hunt-meta"><span class="tag">Probabilidad acumulada: <strong>${percent(h.cumulative)}</strong></span><span class="tag">Por intento: 1 / ${h.probability?nf.format(Math.round(1/h.probability)):'?'}</span>${h.seconds_per_attempt?`<span class="tag">Tiempo estimado invertido: ${Math.round(h.attempts*h.seconds_per_attempt/60)} min</span>`:''}${h.shiny_found?'<span class="tag green">Shiny objetivo obtenido</span>':''}</div>
-    <div class="hunt-actions"><button data-action="phase" class="btn btn-small">✧ Registrar fase</button><button data-action="edit" class="btn btn-small">Editar total / tiempos</button><button data-action="state" class="btn btn-small">${h.status==='active'?'Pausar':h.status==='completed'?'Marcar activa':'Reanudar'}</button><button data-action="complete" class="btn btn-small">Marcar completada</button></div></div>`).join('');
+    <div class="hunt-actions"><select class="control" data-instance aria-label="Partida para los intentos"></select><button class="btn btn-small" data-action="instance">Vincular partida</button></div>
+    <div class="counter-area"><button class="btn counter-action" data-delta="-1" aria-label="Restar intento">−</button><div class="counter-details"><div class="big-counter"></div><div class="tiny">${nf.format(h.attempts)} INTENTOS EN TOTAL</div></div><button class="btn btn-primary counter-action" data-delta="1" aria-label="Sumar intento">+</button></div>
+    <div class="hunt-meta"><span class="tag">Probabilidad global: <strong>${percent(h.cumulative)}</strong></span><span class="tag" data-instance-odds></span>${h.seconds_per_attempt?`<span class="tag">Tiempo estimado invertido: ${Math.round(h.attempts*h.seconds_per_attempt/60)} min</span>`:''}${h.shiny_found?'<span class="tag green">Shiny objetivo obtenido</span>':''}</div>
+    <div class="hunt-actions"><button data-action="phase" class="btn btn-small">✧ Registrar fase</button><button data-action="edit" class="btn btn-small">Editar intentos / tiempos</button><button data-action="state" class="btn btn-small">${h.status==='active'?'Pausar':h.status==='completed'?'Marcar activa':'Reanudar'}</button><button data-action="complete" class="btn btn-small">Marcar completada</button></div></div>`).join('');
   $('#hunt-list').querySelectorAll('[data-hunt]').forEach(card=>{
     const hunt=hunts.find(x=>x.id===Number(card.dataset.hunt));
+    const selector=card.querySelector('[data-instance]');
+    card.addEventListener('focusin',()=>{keyboardHuntId=hunt.id;});
+    selector.innerHTML=hunt.instances.map(row=>`<option value="${row.save_id}">${html(row.name)} · ${nf.format(row.attempts)}</option>`).join('');
+    const selected=()=>hunt.instances.find(row=>row.save_id===Number(selector.value));
+    if(hunt.instances.some(row=>row.save_id===huntSelections.get(hunt.id))){
+      selector.value=String(huntSelections.get(hunt.id));
+    }
+    function showInstance(){
+      const row=selected();
+      huntSelections.set(hunt.id,row.save_id);
+      card.querySelector('.big-counter').textContent=nf.format(row.attempts);
+      card.querySelector('[data-instance-odds]').textContent=
+        `Selección · ${percent(row.cumulative)} · 1 / ${row.probability?nf.format(Math.round(1/row.probability)):'?'}`;
+    }
+    selector.addEventListener('change',showInstance);
+    showInstance();
     card.querySelectorAll('[data-delta]').forEach(b=>b.addEventListener('click',async()=>{
-      try{await patch('/api/hunts/'+hunt.id,{delta:Number(b.dataset.delta)});await renderHunts();}catch(e){toast(e.message)}
+      try{await patch('/api/hunts/'+hunt.id,{delta:Number(b.dataset.delta),save_id:Number(selector.value)});await renderHunts();}catch(e){toast(e.message)}
     }));
     card.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',async()=>{
       const action=b.dataset.action;
-      if(action==='edit')return editHuntModal(hunt);
+      if(action==='instance')return linkHuntSave(hunt);
+      if(action==='edit')return editHuntModal({...hunt,...selected(),id:hunt.id});
       if(action==='phase')return phaseModal(hunt);
       try{if(action==='state')await patch('/api/hunts/'+hunt.id,{status:hunt.status==='active'?'paused':'active'});
       else await patch('/api/hunts/'+hunt.id,{status:'completed',shiny_found:true});await renderHunts();}
@@ -558,10 +607,10 @@ async function createHuntModal(){
     <div class="field"><label for="h-game">Juego</label><select id="h-game" class="control" required><option value="">Elegí un juego</option>${catalog.map(item=>`<option>${html(item.game)}</option>`).join('')}</select></div>
     <div class="field"><label for="h-method">Método</label><select id="h-method" class="control" required disabled></select></div>
     <div class="field full" id="h-custom"><label for="h-label">Nombre del método (opcional)</label><input id="h-label" class="control" maxlength="100" placeholder="Ej. Resets"></div>
+    <div class="field full"><label for="h-profile">Partida (opcional)</label><select id="h-profile" class="control"><option value="">Sin partida asignada</option></select></div>
     <div class="field full hidden" id="h-settings">
-      <label for="h-profile">Usar Shiny Charm de una partida</label><select id="h-profile" class="control"></select>
       <label><input type="checkbox" id="h-charm"> Shiny Charm</label>
-      <small>La partida solo determina la probabilidad inicial. En Dynamax Adventures, contá un intento por aventura terminada.</small>
+      <small>En Dynamax Adventures, contá un intento por aventura terminada.</small>
     </div>
     <div class="field"><label>Probabilidad: 1 entre…</label><input id="h-denom" class="control" type="number" min="1" step="any" value="4096" required></div>
     <div class="field"><label>Segundos por intento (opcional)</label><input id="h-seconds" class="control" type="number" min="0.01" step="any" placeholder="Ej. 35"></div></div>
@@ -584,7 +633,7 @@ async function createHuntModal(){
     methods=catalog.find(item=>item.game===game.value)?.methods||[];
     method.innerHTML=methods.map(item=>`<option value="${html(item.key)}">${html(item.name)}</option>`).join('');
     method.disabled=!methods.length;
-    profile.innerHTML='<option value="">Configurar manualmente</option>'+profiles.items
+    profile.innerHTML='<option value="">Sin partida asignada</option>'+profiles.items
       .filter(item=>item.game===game.value)
       .map(item=>`<option value="${item.id}">${html(item.name)}</option>`).join('');
     charm.checked=false;
@@ -595,13 +644,12 @@ async function createHuntModal(){
   $('#cancel-hunt').addEventListener('click',closeModal);
   $('#hunt-form').addEventListener('submit',async e=>{
     e.preventDefault();
-    const data={pokemon:$('#h-name').value,game:game.value,method_key:method.value,
+    const data={pokemon:$('#h-name').value,game:game.value,method_key:method.value,save_id:Number(profile.value)||null,
       seconds_per_attempt:Number($('#h-seconds').value)||null};
     if(method.value==='custom'){
       data.method=$('#h-label').value;
       data.probability=1/Number(denominator.value);
     }else{
-      data.save_id=Number(profile.value)||null;
       data.shiny_charm=charm.checked;
     }
     try{
@@ -611,9 +659,9 @@ async function createHuntModal(){
   });
 }
 function editHuntModal(hunt){
-  modal('Editar · '+hunt.pokemon,`<form id="hunt-edit"><div class="form-grid"><div class="field"><label>Total de intentos</label><input class="control" id="he-count" type="number" min="0" value="${hunt.attempts}" required></div><div class="field"><label>Probabilidad: 1 entre…</label><input id="he-odds" class="control" type="number" min="1" step="any" value="${1/hunt.probability}" required></div><div class="field full"><label>Segundos por intento</label><input id="he-seconds" class="control" type="number" step="any" min="0.01" value="${hunt.seconds_per_attempt||''}" placeholder="Sin especificar"></div></div><div class="form-actions"><button class="btn btn-primary" type="submit">Guardar</button></div></form>`);
+  modal('Editar · '+hunt.pokemon,`<form id="hunt-edit"><div class="form-grid"><div class="field"><label>Intentos · ${html(hunt.name)}</label><input class="control" id="he-count" type="number" min="0" value="${hunt.attempts}" required></div><div class="field"><label>Probabilidad: 1 entre…</label><input id="he-odds" class="control" type="number" min="1" step="any" value="${1/hunt.probability}" required></div><div class="field full"><label>Segundos por intento</label><input id="he-seconds" class="control" type="number" step="any" min="0.01" value="${hunt.seconds_per_attempt||''}" placeholder="Sin especificar"></div></div><div class="form-actions"><button class="btn btn-primary" type="submit">Guardar</button></div></form>`);
   $('#hunt-edit').addEventListener('submit',async e=>{e.preventDefault();try{
-    const data={attempts:Number($('#he-count').value),probability:1/Number($('#he-odds').value)};
+    const data={save_id:hunt.save_id,attempts:Number($('#he-count').value),probability:1/Number($('#he-odds').value)};
     if($('#he-seconds').value)data.seconds_per_attempt=Number($('#he-seconds').value);
     await patch('/api/hunts/'+hunt.id,data);closeModal();await renderHunts();}catch(err){toast(err.message)}
   });
@@ -716,9 +764,12 @@ async function renderSettings(){
 document.addEventListener('keydown',async e=>{
   if(state.page!=='hunts'||!$('#modal-layer').classList.contains('hidden')||['INPUT','TEXTAREA','SELECT','BUTTON'].includes(document.activeElement?.tagName))return;
   if(e.code!=='Space'&&e.code!=='NumpadAdd')return;
-  const active=$('.hunt-card .kicker');if(!active||!active.textContent.includes('ACTIVA'))return;
-  const id=Number(active.closest('[data-hunt]').dataset.hunt);e.preventDefault();
-  try{await patch('/api/hunts/'+id,{delta:1});await renderHunts()}catch(err){toast(err.message)}
+  const activeCards=Array.from(document.querySelectorAll('.hunt-card')).filter(
+    card=>card.querySelector('.kicker').textContent.includes('ACTIVA'));
+  const card=activeCards.length===1?activeCards[0]:activeCards.find(item=>Number(item.dataset.hunt)===keyboardHuntId);
+  if(!card)return;
+  const id=Number(card.dataset.hunt);e.preventDefault();
+  try{await patch('/api/hunts/'+id,{delta:1,save_id:Number(card.querySelector('[data-instance]').value)});await renderHunts()}catch(err){toast(err.message)}
 });
 go('shiny');
 

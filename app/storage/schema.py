@@ -82,6 +82,13 @@ CREATE TABLE IF NOT EXISTS game_saves (
     shiny_charm INTEGER NOT NULL DEFAULT 0 CHECK (shiny_charm IN (0,1)),
     UNIQUE(game,name)
 );
+CREATE TABLE IF NOT EXISTS hunt_instances (
+    hunt_id INTEGER NOT NULL REFERENCES hunts(id) ON DELETE CASCADE,
+    save_id INTEGER NOT NULL REFERENCES game_saves(id),
+    attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    probability REAL NOT NULL CHECK (probability BETWEEN 0 AND 1),
+    PRIMARY KEY(hunt_id, save_id)
+);
 CREATE TABLE IF NOT EXISTS import_history (
     digest TEXT PRIMARY KEY,
     kind TEXT NOT NULL,
