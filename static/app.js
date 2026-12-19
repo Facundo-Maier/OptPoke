@@ -553,29 +553,77 @@ async function linkHuntSave(hunt){
   }catch(error){toast(error.message);}
 }
 
+function phaseLog(hunt){
+  const entries=hunt.phases.slice().reverse().map(phase=>{
+    const time=phase.recorded_at?new Date(phase.recorded_at).toLocaleString('es-UY'):'Sin fecha';
+    return `<li><strong>Intento ${nf.format(phase.at_attempt)}</strong> · ${html(phase.note||'Sin nota')}
+      <small>Registro · ${html(time)}</small></li>`;
+  }).join('');
+  const missing=hunt.unknown_phases?`<p class="note">Sin intento conocido · ${nf.format(hunt.unknown_phases)}</p>`:'';
+  return `<details class="phase-log" data-log="${hunt.id}"><summary>Historial de phases</summary>
+    ${entries?`<ul>${entries}</ul>`:''}${missing}${hunt.recorded_phases?'':'<p class="note">Todavía no hay phases.</p>'}</details>`;
+}
+
+function bindCounter(button,step){
+  let timer=null,held=false;
+  function stop(){
+    clearTimeout(timer);
+    timer=null;
+    window.removeEventListener('blur',stop);
+  }
+  async function repeat(){
+    held=true;
+    if(!button.isConnected||!await step()){stop();return;}
+    if(timer!==null)timer=setTimeout(repeat,100);
+  }
+  button.addEventListener('pointerdown',event=>{
+    if(event.button!==0||!event.isPrimary)return;
+    held=false;
+    button.setPointerCapture(event.pointerId);
+    window.addEventListener('blur',stop);
+    timer=setTimeout(repeat,400);
+  });
+  for(const name of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(name,stop);
+  button.addEventListener('contextmenu',event=>event.preventDefault());
+  button.addEventListener('click',event=>{
+    if(!held||event.detail===0)step();
+    held=false;
+  });
+}
+
 async function renderHunts(){
+  const openLogs=new Set(Array.from(document.querySelectorAll('.phase-log[open]'),log=>log.dataset.log));
   const hunts=await request('/api/hunts');
-  app.innerHTML=head('SEGUIMIENTO DE INTENTOS','Cacerías','Contador y probabilidad acumulada. Las fases registran shiny que no eran el objetivo.',`<button id="new-hunt" class="btn btn-primary">+ Nueva cacería</button>`)+
+  app.innerHTML=head('SEGUIMIENTO DE INTENTOS','Cacerías','Contador y probabilidad acumulada. Las phases registran shiny que no eran el objetivo.',`<button id="new-hunt" class="btn btn-primary">+ Nueva cacería</button>`)+
     `<div class="section-title">Cacerías registradas <span class="tiny">${hunts.length} cacerías</span></div><div class="hunt-list" id="hunt-list"></div>
     <div class="notice"><strong>Cálculo actual:</strong> intentos independientes con la probabilidad registrada para cada partida. SOS, cadenas y otros métodos variables se incorporarán con sus propias reglas verificadas.</div>`;
   $('#new-hunt').addEventListener('click',createHuntModal);
   if(!hunts.length){$('#hunt-list').innerHTML='<div class="empty"><div class="empty-icon">◉</div><strong>Todavía no hay cacerías</strong>Creá una o importá ShinyHunts.xlsm.</div>';return;}
-  $('#hunt-list').innerHTML=hunts.map(h=>`<div class="hunt-card" data-hunt="${h.id}"><div class="hunt-card-top"><div><div class="kicker">${h.status==='active'?'● ACTIVA':h.status==='completed'?'✓ COMPLETADA':'○ PAUSADA'}</div><h2>${html(h.pokemon)}</h2><div class="tiny">${html(h.method||'Método sin especificar')}${h.game?' · '+html(h.game):''}</div></div><span class="tag ${h.status==='completed'?'green':''}">${nf.format(h.recorded_phases)} fases</span></div>
+  $('#hunt-list').innerHTML=hunts.map(h=>`<div class="hunt-card" data-hunt="${h.id}"><div class="hunt-card-top"><div><div class="kicker">${h.status==='active'?'● ACTIVA':h.status==='completed'?'✓ COMPLETADA':'○ PAUSADA'}</div><h2>${html(h.pokemon)}</h2><div class="tiny">${html(h.method||'Método sin especificar')}${h.game?' · '+html(h.game):''}</div></div><span class="tag ${h.status==='completed'?'green':''}">${nf.format(h.recorded_phases)} ${h.recorded_phases===1?'phase':'phases'}</span></div>
     <div class="hunt-actions"><select class="control" data-instance aria-label="Partida para los intentos"></select><button class="btn btn-small" data-action="instance">Vincular partida</button></div>
-    <div class="counter-area"><button class="btn counter-action" data-delta="-1" aria-label="Restar intento">−</button><div class="counter-details"><div class="big-counter"></div><div class="tiny">${nf.format(h.attempts)} INTENTOS EN TOTAL</div></div><button class="btn btn-primary counter-action" data-delta="1" aria-label="Sumar intento">+</button></div>
-    <div class="hunt-meta"><span class="tag">Probabilidad global: <strong>${percent(h.cumulative)}</strong></span><span class="tag" data-instance-odds></span>${h.seconds_per_attempt?`<span class="tag">Tiempo estimado invertido: ${Math.round(h.attempts*h.seconds_per_attempt/60)} min</span>`:''}${h.shiny_found?'<span class="tag green">Shiny objetivo obtenido</span>':''}</div>
-    <div class="hunt-actions"><button data-action="phase" class="btn btn-small">✧ Registrar fase</button><button data-action="edit" class="btn btn-small">Editar intentos / tiempos</button><button data-action="state" class="btn btn-small">${h.status==='active'?'Pausar':h.status==='completed'?'Marcar activa':'Reanudar'}</button><button data-action="complete" class="btn btn-small">Marcar completada</button></div></div>`).join('');
+    <div class="counter-area"><button class="btn counter-action" data-delta="-1" aria-label="Restar intento">−</button><div class="counter-details"><div class="big-counter"></div><div class="tiny" data-total>${nf.format(h.attempts)} INTENTOS EN TOTAL</div></div><button class="btn btn-primary counter-action" data-delta="1" aria-label="Sumar intento">+</button></div>
+    <div class="hunt-meta"><span class="tag"><span>Probabilidad global:</span><strong data-global>${percent(h.cumulative)}</strong></span><span class="tag" data-phase-odds></span><span class="tag" data-instance-odds></span>${h.seconds_per_attempt?`<span class="tag" data-time>Tiempo estimado invertido: ${Math.round(h.attempts*h.seconds_per_attempt/60)} min</span>`:''}${h.shiny_found?'<span class="tag green">Shiny objetivo obtenido</span>':''}</div>
+    <div class="hunt-actions"><button data-action="phase" class="btn btn-small">✧ Registrar phase</button><button data-action="edit" class="btn btn-small">Editar intentos / tiempos</button><button data-action="state" class="btn btn-small">${h.status==='active'?'Pausar':h.status==='completed'?'Marcar activa':'Reanudar'}</button><button data-action="complete" class="btn btn-small">Marcar completada</button></div>${phaseLog(h)}</div>`).join('');
   $('#hunt-list').querySelectorAll('[data-hunt]').forEach(card=>{
     const hunt=hunts.find(x=>x.id===Number(card.dataset.hunt));
     const selector=card.querySelector('[data-instance]');
+    card.querySelector('.phase-log').open=openLogs.has(String(hunt.id));
     card.addEventListener('focusin',()=>{keyboardHuntId=hunt.id;});
-    selector.innerHTML=hunt.instances.map(row=>`<option value="${row.save_id}">${html(row.name)} · ${nf.format(row.attempts)}</option>`).join('');
-    const selected=()=>hunt.instances.find(row=>row.save_id===Number(selector.value));
-    if(hunt.instances.some(row=>row.save_id===huntSelections.get(hunt.id))){
-      selector.value=String(huntSelections.get(hunt.id));
+    function populateInstances(saveId){
+      selector.innerHTML=hunt.instances.map(row=>`<option value="${row.save_id}">${html(row.name)} · ${nf.format(row.attempts)}</option>`).join('');
+      if(hunt.instances.some(row=>row.save_id===saveId))selector.value=String(saveId);
     }
+    populateInstances(huntSelections.get(hunt.id));
+    const selected=()=>hunt.instances.find(row=>row.save_id===Number(selector.value));
     function showInstance(){
       const row=selected();
+      card.querySelector('[data-total]').textContent=nf.format(hunt.attempts)+' INTENTOS EN TOTAL';
+      card.querySelector('[data-global]').textContent=percent(hunt.cumulative);
+      const phaseOdds=hunt.phase_cumulative==null?'Sin datos suficientes':percent(hunt.phase_cumulative);
+      const attempts=hunt.phase_attempts==null?'':` · ${nf.format(hunt.phase_attempts)} intentos`;
+      card.querySelector('[data-phase-odds]').textContent=`Phase actual: ${phaseOdds}${attempts}`;
+      if(hunt.seconds_per_attempt)card.querySelector('[data-time]').textContent=
+        `Tiempo estimado invertido: ${Math.round(hunt.attempts*hunt.seconds_per_attempt/60)} min`;
       huntSelections.set(hunt.id,row.save_id);
       card.querySelector('.big-counter').textContent=nf.format(row.attempts);
       card.querySelector('[data-instance-odds]').textContent=
@@ -583,11 +631,28 @@ async function renderHunts(){
     }
     selector.addEventListener('change',showInstance);
     showInstance();
-    card.querySelectorAll('[data-delta]').forEach(b=>b.addEventListener('click',async()=>{
-      try{await patch('/api/hunts/'+hunt.id,{delta:Number(b.dataset.delta),save_id:Number(selector.value)});await renderHunts();}catch(e){toast(e.message)}
-    }));
+    let queue=Promise.resolve();
+    function changeCount(delta){
+      const saveId=Number(selector.value);
+      queue=queue.then(async()=>{
+        if(!card.isConnected||Number(selector.value)!==saveId)return false;
+        if(delta<0&&selected().attempts===0)return false;
+        try{
+          const updated=await patch('/api/hunts/'+hunt.id,{delta,save_id:saveId});
+          Object.assign(hunt,updated);
+          populateInstances(Number(selector.value));
+          showInstance();
+          return Number(selector.value)===saveId;
+        }catch(error){toast(error.message);return false;}
+      });
+      return queue;
+    }
+    card.querySelectorAll('[data-delta]').forEach(button=>{
+      bindCounter(button,()=>changeCount(Number(button.dataset.delta)));
+    });
     card.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',async()=>{
       const action=b.dataset.action;
+      await queue;
       if(action==='instance')return linkHuntSave(hunt);
       if(action==='edit')return editHuntModal({...hunt,...selected(),id:hunt.id});
       if(action==='phase')return phaseModal(hunt);
@@ -667,9 +732,15 @@ function editHuntModal(hunt){
   });
 }
 function phaseModal(hunt){
-  modal('Registrar fase · '+hunt.pokemon,`<p class="description" style="margin-bottom:19px">Anotá el número de intento en el que apareció un shiny que no era tu objetivo.</p><form id="phase-form"><div class="form-grid"><div class="field"><label>Intento / aventura</label><input id="phase-number" class="control" type="number" min="0" max="${hunt.attempts}" value="${hunt.attempts}" required></div><div class="field"><label>Nota (opcional)</label><input id="phase-note" class="control" maxlength="200" placeholder="Ej. Golduck"></div></div><div class="form-actions"><button class="btn btn-primary" type="submit">Registrar</button></div></form>`);
+  modal('Registrar phase · '+hunt.pokemon,`<p class="description" style="margin-bottom:19px">Anotá el número de intento en el que apareció un shiny que no era tu objetivo.</p><form id="phase-form"><div class="form-grid"><div class="field"><label>Intento / aventura</label><input id="phase-number" class="control" type="number" min="0" max="${hunt.attempts}" value="${hunt.attempts}" required></div><div class="field"><label>Nota (opcional)</label><input id="phase-note" class="control" maxlength="200" placeholder="Ej. Golduck"></div></div><div class="form-actions"><button class="btn btn-primary" type="submit">Registrar</button></div></form>`);
   $('#phase-form').addEventListener('submit',async e=>{e.preventDefault();try{
-    await request(`/api/hunts/${hunt.id}/phases`,{method:'POST',body:JSON.stringify({at_attempt:Number($('#phase-number').value),note:$('#phase-note').value})});closeModal();toast('Fase registrada');await renderHunts();}catch(err){toast(err.message)}
+    await request(`/api/hunts/${hunt.id}/phases`,{method:'POST',body:JSON.stringify({at_attempt:Number($('#phase-number').value),note:$('#phase-note').value})});
+    closeModal();
+    toast('Phase registrada');
+    await renderHunts();
+    const log=document.querySelector(`[data-log="${hunt.id}"]`);
+    if(log)log.open=true;
+  }catch(err){toast(err.message)}
   });
 }
 async function renderCompare(){
@@ -733,7 +804,7 @@ async function renderSettings(){
   const spriteCache=await request('/api/sprites/cache-status');
   app.innerHTML=head('PREFERENCIAS','Configuración','Elegí tus juegos y guardá una copia portable del progreso.')+
     `<div class="panel"><h2>Juegos y partidas</h2><p class="description">Administrá tus juegos y múltiples partidas, con Shiny Charm independiente. Las nuevas tareas Bank seleccionan una de esas partidas.</p><div class="hunt-actions"><button id="go-games" type="button" class="btn btn-primary">Gestionar mis juegos</button></div></div>
-     <div class="panel"><h2>Datos y copias de seguridad</h2><p class="description">El archivo JSON incluye objetivos, tareas Bank, cacerías, fases y configuración. Tu base SQLite vive fuera del código.</p>
+     <div class="panel"><h2>Datos y copias de seguridad</h2><p class="description">El archivo JSON incluye objetivos, tareas Bank, cacerías, phases y configuración. Tu base SQLite vive fuera del código.</p>
      <div class="hunt-actions"><a class="btn" href="/api/backup" download="optpoke-backup.json">↓ Exportar respaldo JSON</a><button id="import-backup" class="btn">↑ Importar respaldo JSON</button><input id="backup-input" type="file" accept=".json,application/json" class="hidden"></div>
      <p class="note">Importar un respaldo sustituye el progreso local actual. Exportá uno primero.</p></div>
      <div class="panel austin-import"><h2>Importar progreso desde AustinJohn</h2>
@@ -768,8 +839,8 @@ document.addEventListener('keydown',async e=>{
     card=>card.querySelector('.kicker').textContent.includes('ACTIVA'));
   const card=activeCards.length===1?activeCards[0]:activeCards.find(item=>Number(item.dataset.hunt)===keyboardHuntId);
   if(!card)return;
-  const id=Number(card.dataset.hunt);e.preventDefault();
-  try{await patch('/api/hunts/'+id,{delta:1,save_id:Number(card.querySelector('[data-instance]').value)});await renderHunts()}catch(err){toast(err.message)}
+  e.preventDefault();
+  card.querySelector('[data-delta="1"]').click();
 });
 go('shiny');
 

@@ -1,6 +1,7 @@
 """Consultas SQLite de cacerías y fases; reciben una transacción abierta."""
 from __future__ import annotations
 
+import json
 import sqlite3
 
 
@@ -27,6 +28,14 @@ def instances(db, hunt_id):
 def add_instance(db, hunt_id, save_id, attempts, probability):
     db.execute("INSERT INTO hunt_instances(hunt_id,save_id,attempts,probability) VALUES (?,?,?,?)",
                (hunt_id, save_id, attempts, probability))
+    if attempts:
+        for phase in list_phases(db, hunt_id):
+            if phase["attempts_by_save"]:
+                counts = json.loads(phase["attempts_by_save"])
+                if "0" in counts:
+                    counts[str(save_id)] = counts.pop("0")
+                    db.execute("UPDATE hunt_phases SET attempts_by_save=? WHERE id=?",
+                               (json.dumps(counts), phase["id"]))
 
 
 def update_instance(db, hunt_id, save_id, attempts, probability):
@@ -50,15 +59,17 @@ def update_hunt(db: sqlite3.Connection, hunt_id: int, values: dict) -> dict:
     return dict(db.execute("SELECT * FROM hunts WHERE id=?", (hunt_id,)).fetchone())
 
 
-def create_phase(db: sqlite3.Connection, hunt_id: int, at_attempt: int, note: str) -> int:
+def create_phase(db: sqlite3.Connection, hunt_id: int, at_attempt: int, note: str,
+                 snapshot: str | None) -> int:
     """Añadir una fase a la cacería y devolver su id, sin hacer commit."""
-    cur = db.execute("INSERT INTO hunt_phases(hunt_id,at_attempt,note) VALUES(?,?,?)",
-                     (hunt_id, at_attempt, note))
+    cur = db.execute("""INSERT INTO hunt_phases(hunt_id,at_attempt,note,recorded_at,attempts_by_save)
+                        VALUES(?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'),?)""",
+                     (hunt_id, at_attempt, note, snapshot))
     return cur.lastrowid
 
 
 def list_phases(db: sqlite3.Connection, hunt_id: int) -> list[dict]:
     """Listar las fases de una cacería por intento, incluso si no existe."""
     return [dict(row) for row in db.execute(
-        "SELECT * FROM hunt_phases WHERE hunt_id=? ORDER BY at_attempt", (hunt_id,)
+        "SELECT * FROM hunt_phases WHERE hunt_id=? ORDER BY at_attempt,id", (hunt_id,)
     )]

@@ -1,6 +1,9 @@
 """Operaciones de cacerías; cada escritura abre una sola transacción SQLite."""
 from __future__ import annotations
 
+import json
+from math import prod
+
 from . import repository
 from .methods import methods_for_game
 from ..games import repository as games
@@ -20,6 +23,33 @@ class InvalidHuntChange(HuntError):
     """La operación solicitada contradice los contadores o campos existentes."""
 
 
+def _phase_stats(hunt, phases):
+    latest = phases[-1] if phases else None
+    if not latest:
+        if hunt["unknown_phases"]:
+            return None, None
+        return hunt["attempts"], hunt["cumulative"]
+    count = hunt["attempts"] - latest["at_attempt"]
+    if count < 0:
+        return None, None
+    if count == 0:
+        return 0, 0.0
+    rows = hunt["instances"]
+    rates = {row["probability"] for row in rows if row["attempts"]}
+    if len(rates) == 1:
+        return count, cumulative_probability(rates.pop(), count)
+    if latest["at_attempt"] == 0:
+        return count, hunt["cumulative"]
+    if not latest["attempts_by_save"]:
+        return count, None
+    baseline = json.loads(latest["attempts_by_save"])
+    deltas = [row["attempts"] - baseline.get(str(row["save_id"]), 0) for row in rows]
+    if min(deltas) < 0 or sum(deltas) != count:
+        return count, None
+    return count, 1 - prod(1 - cumulative_probability(row["probability"], n)
+                           for row, n in zip(rows, deltas))
+
+
 def _with_instances(db, hunt):
     # El total histórico incluye los intentos que aún no tienen partida.
     rows = repository.instances(db, hunt["id"])
@@ -33,6 +63,10 @@ def _with_instances(db, hunt):
         row["cumulative"] = cumulative_probability(row["probability"], row["attempts"])
         failure *= 1 - row["cumulative"]
     hunt["cumulative"] = rows[0]["cumulative"] if len(rows) == 1 else 1 - failure
+    phases = repository.list_phases(db, hunt["id"])
+    hunt["phase_attempts"], hunt["phase_cumulative"] = _phase_stats(hunt, phases)
+    hunt["phases"] = [{key: phase[key] for key in ("at_attempt", "note", "recorded_at")}
+                      for phase in phases]
     return hunt
 
 
@@ -140,7 +174,7 @@ def update_hunt(hunt_id: int, values: dict) -> dict:
             if values["attempts"] < old["attempts"] and any(
                     phase["at_attempt"] > values["attempts"]
                     for phase in repository.list_phases(db, hunt_id)):
-                raise InvalidHuntChange("El total quedaría por debajo de una fase registrada")
+                raise InvalidHuntChange("El total quedaría por debajo de una phase registrada")
             if save_id:
                 probability = values.pop("probability", row["probability"])
                 repository.update_instance(db, hunt_id, save_id, count, probability)
@@ -156,12 +190,19 @@ def add_phase(hunt_id: int, at_attempt: int, note: str) -> dict:
     Rechaza cacerías ausentes y fases futuras. No cambia el contador de intentos.
     """
     with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
         hunt = repository.get_hunt(db, hunt_id)
         if not hunt:
             raise HuntNotFound("Cacería no encontrada")
         if at_attempt > hunt["attempts"]:
-            raise InvalidHuntChange("La fase no puede estar en el futuro")
-        phase_id = repository.create_phase(db, hunt_id, at_attempt, note)
+            raise InvalidHuntChange("La phase no puede estar en el futuro")
+        snapshot = None
+        rows = _with_instances(db, hunt)["instances"]
+        if at_attempt == hunt["attempts"]:
+            snapshot = json.dumps({row["save_id"]: row["attempts"] for row in rows})
+        elif len(rows) == 1:
+            snapshot = json.dumps({rows[0]["save_id"]: at_attempt})
+        phase_id = repository.create_phase(db, hunt_id, at_attempt, note, snapshot)
         return {"id": phase_id, "at_attempt": at_attempt, "note": note}
 
 

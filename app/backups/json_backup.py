@@ -1,6 +1,8 @@
 """Respaldos JSON v1 y v2 con instancias de cacería."""
 from __future__ import annotations
 
+import json
+
 from ..storage.catalog_seed import seed_locked_shinies
 from ..storage.connection import connect
 
@@ -16,7 +18,7 @@ WRITABLE = {
     "bank_tasks": {"id", "game", "pokemon", "form_name", "comments", "shiny", "ot_exception", "required", "caught", "in_home", "source_row", "goal_id", "save_id", "ot_origin", "synced_home", "imported_home_floor"},
     "bank_game_status": {"game", "started", "prepared"},
     "hunts": {"id", "pokemon", "game", "method", "probability", "seconds_per_attempt", "attempts", "status", "shiny_found", "unknown_phases", "source", "created_at"},
-    "hunt_phases": {"id", "hunt_id", "at_attempt", "note"},
+    "hunt_phases": {"id", "hunt_id", "at_attempt", "note", "recorded_at", "attempts_by_save"},
     "hunt_instances": {"hunt_id", "save_id", "attempts", "probability"},
     "games": {"name", "available", "shiny_charm"},
     "game_saves": {"id", "game", "name", "shiny_charm"},
@@ -56,6 +58,19 @@ def restore_backup_data(data: dict[str, list[dict]]) -> dict:
     for tab, items in data.items():
         for item in items:
             # Additive fields are optional in older version-1 backups.
+            if tab == "hunt_phases":
+                item.setdefault("recorded_at", None)
+                item.setdefault("attempts_by_save", None)
+                if item["attempts_by_save"] is not None:
+                    try:
+                        counts = json.loads(item["attempts_by_save"])
+                    except (TypeError, ValueError) as exc:
+                        raise InvalidBackup("Registro de phase inválido") from exc
+                    if (not isinstance(counts, dict)
+                            or any(not key.isdecimal() or type(n) is not int or n < 0
+                                   for key, n in counts.items())
+                            or sum(counts.values()) != item["at_attempt"]):
+                        raise InvalidBackup("Intentos de phase inconsistentes")
             if tab == "goals":
                 for field in ("ot_exception", "pending_evolution"):
                     item.setdefault(field, 0)

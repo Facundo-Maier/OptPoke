@@ -68,6 +68,8 @@ CREATE TABLE IF NOT EXISTS hunt_phases (
     id INTEGER PRIMARY KEY,
     hunt_id INTEGER NOT NULL REFERENCES hunts(id) ON DELETE CASCADE,
     at_attempt INTEGER NOT NULL CHECK (at_attempt >= 0),
+    recorded_at TEXT,
+    attempts_by_save TEXT,
     note TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS games (

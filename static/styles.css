@@ -463,3 +463,10 @@ button.dex-status:hover{background:#38583c;border-color:#729457}
 .dex-games-filter-planned label{display:inline-flex;align-items:center;gap:7px;cursor:not-allowed}
 .dex-games-filter-planned input{accent-color:var(--accent);cursor:not-allowed}
 .dex-games-filter-planned span{color:var(--subtle);font-size:10px}
+.hunt-meta .tag{gap:.35em}
+.counter-action{touch-action:none;user-select:none;-webkit-touch-callout:none}
+.phase-log{margin-top:16px;padding-top:12px;border-top:1px solid var(--border-soft);font-size:13px}
+.phase-log summary{cursor:pointer;color:var(--accent)}
+.phase-log ul{list-style:none;padding:0;max-height:16rem;overflow:auto;margin-bottom:0}
+.phase-log li{padding:8px 0;overflow-wrap:anywhere}
+.phase-log small{display:block;color:var(--muted);margin-top:4px}
