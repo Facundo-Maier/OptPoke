@@ -97,6 +97,22 @@ def add_phase(hunt_id: int, phase: PhaseNew):
         raise _http_error(exc) from exc
 
 
+@router.delete("/api/hunts/{hunt_id}/phases/unknown")
+def remove_unknown_phase(hunt_id: int, expected: int):
+    try:
+        return service.remove_unknown_phase(hunt_id, expected)
+    except service.HuntError as exc:
+        raise _http_error(exc) from exc
+
+
+@router.delete("/api/hunts/{hunt_id}/phases/{phase_id}")
+def delete_phase(hunt_id: int, phase_id: int):
+    try:
+        return service.delete_phase(hunt_id, phase_id)
+    except service.HuntError as exc:
+        raise _http_error(exc) from exc
+
+
 @router.get("/api/hunts/{hunt_id}/phases")
 def list_phases(hunt_id: int):
     """Exponer las fases ordenadas de una cacería, o una lista vacía."""

@@ -1,6 +1,42 @@
 """Contratos HTTP que deben conservarse al extraer el módulo de cacerías."""
 
 
+def test_delete_phase_is_scoped_and_recalculates_current_probability(client):
+    def create():
+        hunt = client.post("/api/hunts", json={"pokemon": "Mew", "probability": .1}).json()
+        return f"/api/hunts/{hunt['id']}"
+
+    other, hunt = create(), create()
+    client.patch(hunt, json={"attempts": 20})
+    for attempt in (5, 15, 15):
+        client.post(hunt + "/phases", json={"at_attempt": attempt})
+    initial = client.get("/api/hunts").json()[0]
+    first, second, last = initial["phases"]
+    target = f"/phases/{last['id']}"
+    assert client.delete(other + target).status_code == 404
+    assert client.delete(hunt + target).status_code == 200
+    assert client.delete(hunt + target).status_code == 404
+    assert client.get("/api/hunts").json()[0]["phases"] == [first, second]
+    client.delete(f"{hunt}/phases/{second['id']}")
+    current = client.get("/api/hunts").json()[0]
+    assert current["recorded_phases"] == 1 and current["phase_attempts"] == 15
+    assert abs(current["phase_cumulative"] - (1 - .9**15)) < 1e-12
+    assert current["attempts"] == 20 and current["cumulative"] == initial["cumulative"]
+    client.delete(f"{hunt}/phases/{first['id']}")
+    assert client.get("/api/hunts").json()[0]["phase_cumulative"] == initial["cumulative"]
+
+
+def test_remove_unknown_phase_only_once(client):
+    hunt = client.post("/api/hunts", json={"pokemon": "Mew", "probability": .1}).json()
+    backup = client.get("/api/backup").json()
+    backup["data"]["hunts"][0]["unknown_phases"] = 2
+    assert client.post("/api/backup", json=backup).status_code == 200
+    url = f"/api/hunts/{hunt['id']}/phases/unknown?expected=2"
+    assert client.delete(url).status_code == 200
+    assert client.delete(url).status_code == 422
+    assert client.get("/api/hunts").json()[0]["recorded_phases"] == 1
+
+
 def test_instances_preserve_history_and_combine_odds(client):
     client.patch("/api/games/Sword", json={"available": True})
     saves = [client.post("/api/game-saves", json={

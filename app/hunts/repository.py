@@ -68,6 +68,17 @@ def create_phase(db: sqlite3.Connection, hunt_id: int, at_attempt: int, note: st
     return cur.lastrowid
 
 
+def delete_phase(db: sqlite3.Connection, hunt_id: int, phase_id: int) -> bool:
+    return db.execute("DELETE FROM hunt_phases WHERE hunt_id=? AND id=?",
+                      (hunt_id, phase_id)).rowcount == 1
+
+
+def remove_unknown_phase(db: sqlite3.Connection, hunt_id: int, expected: int) -> bool:
+    return db.execute("""UPDATE hunts SET unknown_phases=unknown_phases-1
+                         WHERE id=? AND unknown_phases=? AND unknown_phases>0""",
+                      (hunt_id, expected)).rowcount == 1
+
+
 def list_phases(db: sqlite3.Connection, hunt_id: int) -> list[dict]:
     """Listar las fases de una cacería por intento, incluso si no existe."""
     return [dict(row) for row in db.execute(

@@ -385,6 +385,46 @@ function openBankSaveAssignment(unassigned){
   });
 }
 
+const foldedCards=new Set();
+function setupCardFolding(root){
+  const cards=Array.from(root.querySelectorAll('[data-fold]'));
+  if(!cards.length)return;
+  const all=document.createElement('button');
+  all.type='button';
+  all.className='btn btn-small fold-all';
+  if(cards.length>1)root.prepend(all);
+  function syncLabel(){
+    all.textContent=cards.every(card=>foldedCards.has(card.dataset.fold))?'Expandir todas':'Minimizar todas';
+  }
+  const controls=cards.map(card=>{
+    const header=card.firstElementChild;
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='btn btn-small fold-card';
+    header.append(button);
+    function setFolded(folded){
+      if(folded)foldedCards.add(card.dataset.fold);
+      else foldedCards.delete(card.dataset.fold);
+      card.classList.toggle('is-folded',folded);
+      button.setAttribute('aria-expanded',String(!folded));
+      button.textContent=folded?'Expandir':'Minimizar';
+      button.setAttribute('aria-label',button.textContent+' '+header.querySelector('h2').textContent);
+    }
+    setFolded(foldedCards.has(card.dataset.fold));
+    button.addEventListener('click',()=>{
+      setFolded(!foldedCards.has(card.dataset.fold));
+      syncLabel();
+    });
+    return setFolded;
+  });
+  all.addEventListener('click',()=>{
+    const fold=cards.some(card=>!foldedCards.has(card.dataset.fold));
+    controls.forEach(setFolded=>setFolded(fold));
+    syncLabel();
+  });
+  syncLabel();
+}
+
 async function loadBankTable(){
   const query=new URLSearchParams({game:state.bankGame,pending:String(!state.bankAll)});
   if(state.bankSaveFilter!=='')query.set('save_id',state.bankSaveFilter);
@@ -397,7 +437,7 @@ async function loadBankTable(){
   const groups=Object.groupBy?Object.groupBy(result.items,x=>x.game):result.items.reduce((a,x)=>((a[x.game]??=[]).push(x),a),{});
   root.innerHTML=Object.entries(groups).map(([game,items])=>{
     const status=result.games.find(x=>x.game===game);
-    return `<div class="panel"><div class="panel-header"><div><h2>${html(game)} <span class="tiny">· ${items.length} tareas</span></h2><div class="tiny">Estado del juego</div></div>
+    return `<div class="panel" data-fold="bank-${html(game)}"><div class="panel-header"><div><h2>${html(game)} <span class="tiny">· ${items.length} tareas</span></h2><div class="tiny">Estado del juego</div></div>
     <div class="game-checks"><label class="toggle-line"><input class="bank-flag" type="checkbox" data-game="${html(game)}" data-field="started" ${status?.started?'checked':''}> Comenzado</label><label class="toggle-line"><input class="bank-flag" type="checkbox" data-game="${html(game)}" data-field="prepared" ${status?.prepared?'checked':''}> Preparado</label></div></div>
     <div class="table-wrap"><table class="data-table"><thead><tr><th>Pokémon</th><th>Relación con Pokédex</th><th>Notas / método</th><th>Objetivo</th><th>Capturados</th><th>En HOME</th><th></th></tr></thead><tbody>
     ${items.map(t=>`<tr data-bank-id="${t.id}"><td><div class="name-strong">${html(t.pokemon)}</div><div class="row-sub">${html(t.form_name||'Forma base')} · ${t.shiny?'Shiny':'Normal'}${t.ot_origin==='own'?' · Mi OT':t.ot_origin==='other'?' · OT ajeno':' · OT sin indicar'} · ${t.save_name?html(t.save_name):'Sin partida asignada'}</div></td>
@@ -405,6 +445,7 @@ async function loadBankTable(){
     <td><input class="tiny-input bank-home" type="number" min="0" max="${t.required}" value="${t.in_home}" aria-label="HOME ${html(t.pokemon)}"></td>
     <td><button class="btn btn-small bank-save" type="button">Guardar</button> <button class="btn btn-small bank-edit" type="button">Editar</button></td></tr>`).join('')}</tbody></table></div></div>`;
   }).join('');
+  setupCardFolding(root);
   const byId=new Map(result.items.map(item=>[item.id,item]));
   root.querySelectorAll('.bank-save').forEach(btn=>btn.addEventListener('click',async()=>{
     const row=btn.closest('tr');const id=Number(row.dataset.bankId);
@@ -556,10 +597,12 @@ async function linkHuntSave(hunt){
 function phaseLog(hunt){
   const entries=hunt.phases.slice().reverse().map(phase=>{
     const time=phase.recorded_at?new Date(phase.recorded_at).toLocaleString('es-UY'):'Sin fecha';
-    return `<li><strong>Intento ${nf.format(phase.at_attempt)}</strong> · ${html(phase.note||'Sin nota')}
-      <small>Registro · ${html(time)}</small></li>`;
+    return `<li><div><strong>Intento ${nf.format(phase.at_attempt)}</strong> · ${html(phase.note||'Sin nota')}
+      <small>Registro · ${html(time)}</small></div>
+      <button type="button" class="btn btn-small" data-delete-phase="${phase.id}" aria-label="Eliminar phase del intento ${phase.at_attempt}">Eliminar</button></li>`;
   }).join('');
-  const missing=hunt.unknown_phases?`<p class="note">Sin intento conocido · ${nf.format(hunt.unknown_phases)}</p>`:'';
+  const missing=hunt.unknown_phases?`<p class="note">Sin intento conocido · ${nf.format(hunt.unknown_phases)}
+    <button type="button" class="btn btn-small" data-delete-phase="unknown">Eliminar una</button></p>`:'';
   return `<details class="phase-log" data-log="${hunt.id}"><summary>Historial de phases</summary>
     ${entries?`<ul>${entries}</ul>`:''}${missing}${hunt.recorded_phases?'':'<p class="note">Todavía no hay phases.</p>'}</details>`;
 }
@@ -599,11 +642,12 @@ async function renderHunts(){
     <div class="notice"><strong>Cálculo actual:</strong> intentos independientes con la probabilidad registrada para cada partida. SOS, cadenas y otros métodos variables se incorporarán con sus propias reglas verificadas.</div>`;
   $('#new-hunt').addEventListener('click',createHuntModal);
   if(!hunts.length){$('#hunt-list').innerHTML='<div class="empty"><div class="empty-icon">◉</div><strong>Todavía no hay cacerías</strong>Creá una o importá ShinyHunts.xlsm.</div>';return;}
-  $('#hunt-list').innerHTML=hunts.map(h=>`<div class="hunt-card" data-hunt="${h.id}"><div class="hunt-card-top"><div><div class="kicker">${h.status==='active'?'● ACTIVA':h.status==='completed'?'✓ COMPLETADA':'○ PAUSADA'}</div><h2>${html(h.pokemon)}</h2><div class="tiny">${html(h.method||'Método sin especificar')}${h.game?' · '+html(h.game):''}</div></div><span class="tag ${h.status==='completed'?'green':''}">${nf.format(h.recorded_phases)} ${h.recorded_phases===1?'phase':'phases'}</span></div>
+  $('#hunt-list').innerHTML=hunts.map(h=>`<div class="hunt-card" data-hunt="${h.id}" data-fold="hunt-${h.id}"><div class="hunt-card-top"><div><div class="kicker">${h.status==='active'?'● ACTIVA':h.status==='completed'?'✓ COMPLETADA':'○ PAUSADA'}</div><h2>${html(h.pokemon)}</h2><div class="tiny">${html(h.method||'Método sin especificar')}${h.game?' · '+html(h.game):''}</div></div><span class="tag ${h.status==='completed'?'green':''}">${nf.format(h.recorded_phases)} ${h.recorded_phases===1?'phase':'phases'}</span></div>
     <div class="hunt-actions"><select class="control" data-instance aria-label="Partida para los intentos"></select><button class="btn btn-small" data-action="instance">Vincular partida</button></div>
     <div class="counter-area"><button class="btn counter-action" data-delta="-1" aria-label="Restar intento">−</button><div class="counter-details"><div class="big-counter"></div><div class="tiny" data-total>${nf.format(h.attempts)} INTENTOS EN TOTAL</div></div><button class="btn btn-primary counter-action" data-delta="1" aria-label="Sumar intento">+</button></div>
     <div class="hunt-meta"><span class="tag"><span>Probabilidad global:</span><strong data-global>${percent(h.cumulative)}</strong></span><span class="tag" data-phase-odds></span><span class="tag" data-instance-odds></span>${h.seconds_per_attempt?`<span class="tag" data-time>Tiempo estimado invertido: ${Math.round(h.attempts*h.seconds_per_attempt/60)} min</span>`:''}${h.shiny_found?'<span class="tag green">Shiny objetivo obtenido</span>':''}</div>
     <div class="hunt-actions"><button data-action="phase" class="btn btn-small">✧ Registrar phase</button><button data-action="edit" class="btn btn-small">Editar intentos / tiempos</button><button data-action="state" class="btn btn-small">${h.status==='active'?'Pausar':h.status==='completed'?'Marcar activa':'Reanudar'}</button><button data-action="complete" class="btn btn-small">Marcar completada</button></div>${phaseLog(h)}</div>`).join('');
+  setupCardFolding($('#hunt-list'));
   $('#hunt-list').querySelectorAll('[data-hunt]').forEach(card=>{
     const hunt=hunts.find(x=>x.id===Number(card.dataset.hunt));
     const selector=card.querySelector('[data-instance]');
@@ -647,6 +691,22 @@ async function renderHunts(){
       });
       return queue;
     }
+    card.querySelectorAll('[data-delete-phase]').forEach(button=>{
+      button.addEventListener('click',async()=>{
+        const id=button.dataset.deletePhase;
+        const phase=hunt.phases.find(item=>String(item.id)===id);
+        const description=phase?`del intento ${phase.at_attempt} (${phase.note||'sin nota'})`:'sin intento conocido';
+        if(!window.confirm(`¿Eliminar una phase ${description} de ${hunt.pokemon}?`))return;
+        button.disabled=true;
+        await queue;
+        try{
+          const target=phase?id:`unknown?expected=${hunt.unknown_phases}`;
+          await request(`/api/hunts/${hunt.id}/phases/${target}`,{method:'DELETE'});
+          await renderHunts();
+          toast('Phase eliminada');
+        }catch(error){button.disabled=false;toast(error.message);}
+      });
+    });
     card.querySelectorAll('[data-delta]').forEach(button=>{
       bindCounter(button,()=>changeCount(Number(button.dataset.delta)));
     });
@@ -835,7 +895,7 @@ async function renderSettings(){
 document.addEventListener('keydown',async e=>{
   if(state.page!=='hunts'||!$('#modal-layer').classList.contains('hidden')||['INPUT','TEXTAREA','SELECT','BUTTON'].includes(document.activeElement?.tagName))return;
   if(e.code!=='Space'&&e.code!=='NumpadAdd')return;
-  const activeCards=Array.from(document.querySelectorAll('.hunt-card')).filter(
+  const activeCards=Array.from(document.querySelectorAll('.hunt-card:not(.is-folded)')).filter(
     card=>card.querySelector('.kicker').textContent.includes('ACTIVA'));
   const card=activeCards.length===1?activeCards[0]:activeCards.find(item=>Number(item.dataset.hunt)===keyboardHuntId);
   if(!card)return;

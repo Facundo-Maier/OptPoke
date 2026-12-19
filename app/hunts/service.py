@@ -65,7 +65,7 @@ def _with_instances(db, hunt):
     hunt["cumulative"] = rows[0]["cumulative"] if len(rows) == 1 else 1 - failure
     phases = repository.list_phases(db, hunt["id"])
     hunt["phase_attempts"], hunt["phase_cumulative"] = _phase_stats(hunt, phases)
-    hunt["phases"] = [{key: phase[key] for key in ("at_attempt", "note", "recorded_at")}
+    hunt["phases"] = [{key: phase[key] for key in ("id", "at_attempt", "note", "recorded_at")}
                       for phase in phases]
     return hunt
 
@@ -204,6 +204,20 @@ def add_phase(hunt_id: int, at_attempt: int, note: str) -> dict:
             snapshot = json.dumps({rows[0]["save_id"]: at_attempt})
         phase_id = repository.create_phase(db, hunt_id, at_attempt, note, snapshot)
         return {"id": phase_id, "at_attempt": at_attempt, "note": note}
+
+
+def delete_phase(hunt_id: int, phase_id: int) -> dict:
+    with connect() as db:
+        if not repository.delete_phase(db, hunt_id, phase_id):
+            raise HuntNotFound("Phase no encontrada en esta cacería")
+        return {"deleted": phase_id}
+
+
+def remove_unknown_phase(hunt_id: int, expected: int) -> dict:
+    with connect() as db:
+        if not repository.remove_unknown_phase(db, hunt_id, expected):
+            raise InvalidHuntChange("Revisá la cantidad actual de phases sin intento")
+        return {"unknown_phases": expected - 1}
 
 
 def list_phases(hunt_id: int) -> list[dict]:
