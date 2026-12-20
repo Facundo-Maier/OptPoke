@@ -29,6 +29,8 @@ def initialize() -> None:
     catalog = json.loads(CATALOG.read_text(encoding="utf-8"))
     with connect() as db:
         db.executescript(SCHEMA)
+        if not any(row["name"] == "sos_chains" for row in db.execute("PRAGMA table_info(hunts)")):
+            db.execute("ALTER TABLE hunts ADD COLUMN sos_chains TEXT")
         phase_fields = {row["name"] for row in db.execute("PRAGMA table_info(hunt_phases)")}
         for column in ("recorded_at", "attempts_by_save"):
             if column not in phase_fields:

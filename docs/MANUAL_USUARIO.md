@@ -31,6 +31,10 @@ Las tareas antiguas no se acreditan retroactivamente al actualizar la aplicació
 
 ## Cacerías
 
+En **Configuración → Tecla para sumar un intento**, hacé clic en la tecla actual y pulsá la que prefieras. Se guarda en ese navegador. Con varias cacerías activas abiertas, elegí **Usar teclado** en la tarjeta correspondiente. Cada pulsación suma una vez a la partida seleccionada mientras estés en Cacerías.
+
+En **SOS Hunt**, sumá uno por cada aliado que aparece. El encuentro inicial y las llamadas sin respuesta quedan fuera del contador. Las tiradas por aliado pasan de 1 a 5, 9 y 13 en los aliados 11, 21 y 31. El Shiny Charm añade dos tiradas. En Sun y Moon el bonus vuelve al inicio cada 256 aliados y en las versiones Ultra se mantiene. La probabilidad incluye cualquier especie que responda. Al terminar el combate, usá **Reiniciar cadena** para empezar otra en esa partida y conservar el acumulado. [Reglas de SOS](https://bulbapedia.bulbagarden.net/wiki/SOS_Battle)
+
 Podés elegir una partida al crear la cacería o usar **Vincular partida** más adelante. Si una cacería importada carece de juego, la primera partida lo define. Cada partida del mismo juego tiene su contador. Elegí la partida y pulsá **+** o **−** una vez por intento, o mantené el botón apretado para repetir.
 
 Usá **Registrar phase** cuando aparezca un shiny secundario. **Historial de phases** muestra el intento global, la nota y la fecha de registro cuando se conoce. **Phase actual** acumula la probabilidad del objetivo desde la última phase con intento conocido. La probabilidad global abarca toda la cacería. Si faltan datos para repartir los intentos entre partidas con distintas probabilidades, verás «Sin datos suficientes».

@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from math import prod
 
-from . import repository
+from . import repository, sos
 from .methods import methods_for_game
 from ..games import repository as games
 from .probability import cumulative_probability
@@ -36,7 +36,7 @@ def _phase_stats(hunt, phases):
         return 0, 0.0
     rows = hunt["instances"]
     rates = {row["probability"] for row in rows if row["attempts"]}
-    if len(rates) == 1:
+    if len(rates) == 1 and not hunt["sos_chains"]:
         return count, cumulative_probability(rates.pop(), count)
     if latest["at_attempt"] == 0:
         return count, hunt["cumulative"]
@@ -46,6 +46,14 @@ def _phase_stats(hunt, phases):
     deltas = [row["attempts"] - baseline.get(str(row["save_id"]), 0) for row in rows]
     if min(deltas) < 0 or sum(deltas) != count:
         return count, None
+    if hunt["sos_chains"]:
+        chains = json.loads(hunt["sos_chains"])
+        rolls = 0
+        for row, delta in zip(rows, deltas):
+            config = chains[str(row["save_id"])]
+            rolls += sos.total_rolls(hunt["game"], config, row["attempts"])
+            rolls -= sos.total_rolls(hunt["game"], config, row["attempts"] - delta)
+        return count, cumulative_probability(sos.BASE, rolls)
     return count, 1 - prod(1 - cumulative_probability(row["probability"], n)
                            for row, n in zip(rows, deltas))
 
@@ -58,9 +66,13 @@ def _with_instances(db, hunt):
         rows.append({"save_id": 0, "name": "Sin partida asignada",
                      "attempts": remaining, "probability": hunt["probability"]})
     hunt["instances"] = rows
+    chains = json.loads(hunt["sos_chains"]) if hunt["sos_chains"] else None
     failure = 1.0
     for row in rows:
-        row["cumulative"] = cumulative_probability(row["probability"], row["attempts"])
+        if chains:
+            row.update(sos.stats(hunt["game"], chains[str(row["save_id"])], row["attempts"]))
+        else:
+            row["cumulative"] = cumulative_probability(row["probability"], row["attempts"])
         failure *= 1 - row["cumulative"]
     hunt["cumulative"] = rows[0]["cumulative"] if len(rows) == 1 else 1 - failure
     phases = repository.list_phases(db, hunt["id"])
@@ -109,6 +121,9 @@ def create_hunt(pokemon: str, game: str, method: str, probability: float | None,
         if probability is None:
             raise InvalidHuntChange("Indicá la probabilidad por intento")
         hunt = repository.create_hunt(db, pokemon.strip(), game, method, probability, seconds_per_attempt)
+        if method_key == "sos":
+            chains = {str(save_id or 0): {"charm": shiny_charm, "breaks": []}}
+            hunt = repository.update_hunt(db, hunt["id"], {"sos_chains": json.dumps(chains)})
         if save_id is not None:
             repository.add_instance(db, hunt["id"], save_id, 0, probability)
         return hunt
@@ -129,6 +144,15 @@ def add_instance(hunt_id: int, save_id: int, assign_history: bool) -> dict:
         remaining = hunt["attempts"] - sum(row["attempts"] for row in rows)
         attempts = remaining if assign_history else 0
         probability = hunt["probability"]
+        if hunt["sos_chains"]:
+            chains = json.loads(hunt["sos_chains"])
+            if attempts:
+                config = chains.pop("0")
+            else:
+                config = {"charm": bool(save["shiny_charm"]), "breaks": []}
+                probability = cumulative_probability(sos.BASE, 3 if config["charm"] else 1)
+            chains[str(save_id)] = config
+            hunt = repository.update_hunt(db, hunt_id, {"sos_chains": json.dumps(chains)})
         if hunt["method"] == "Dynamax Adventures":
             rule = next((item for item in methods_for_game(save["game"])
                          if item["key"] == "dynamax_adventures"), None)
@@ -157,10 +181,15 @@ def update_hunt(hunt_id: int, values: dict) -> dict:
         if any(value is None for value in values.values()):
             raise InvalidHuntChange("Valor nulo no permitido")
         delta = values.pop("delta", 0)
+        reset = values.pop("reset_chain", False)
+        if reset and (not old["sos_chains"] or delta or "attempts" in values):
+            raise InvalidHuntChange("El reinicio requiere una cadena SOS sin cambios de intentos")
+        if old["sos_chains"] and "probability" in values:
+            raise InvalidHuntChange("La probabilidad SOS depende de la cadena")
         if "attempts" in values and delta:
             raise InvalidHuntChange("Elegí delta o attempts, no ambos")
         save_id = values.pop("save_id", None)
-        if delta or "attempts" in values or "probability" in values:
+        if reset or delta or "attempts" in values or "probability" in values:
             rows = _with_instances(db, old)["instances"]
             if save_id is None and len(rows) == 1:
                 save_id = rows[0]["save_id"]
@@ -170,6 +199,13 @@ def update_hunt(hunt_id: int, values: dict) -> dict:
             count = values.get("attempts", row["attempts"] + delta)
             if count < 0:
                 raise InvalidHuntChange("Los intentos no pueden ser negativos")
+            if old["sos_chains"]:
+                chains = json.loads(old["sos_chains"])
+                config = chains[str(save_id)]
+                config["breaks"] = [end for end in config["breaks"] if end <= count]
+                if reset and row["chain"]:
+                    config["breaks"].append(count)
+                values["sos_chains"] = json.dumps(chains)
             values["attempts"] = old["attempts"] + count - row["attempts"]
             if values["attempts"] < old["attempts"] and any(
                     phase["at_attempt"] > values["attempts"]
