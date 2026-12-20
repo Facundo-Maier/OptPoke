@@ -738,7 +738,8 @@ async function renderHunts(){
       });
     });
     card.querySelectorAll('[data-delta]').forEach(button=>{
-      bindCounter(button,()=>changeCount(Number(button.dataset.delta)));
+      button.disabled=hunt.status!=='active';
+      if(!button.disabled)bindCounter(button,()=>changeCount(Number(button.dataset.delta)));
     });
     card.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',async()=>{
       const action=b.dataset.action;
@@ -828,9 +829,11 @@ async function createHuntModal(){
 }
 function editHuntModal(hunt){
   modal('Editar · '+hunt.pokemon,`<form id="hunt-edit"><div class="form-grid"><div class="field"><label>Intentos · ${html(hunt.name)}</label><input class="control" id="he-count" type="number" min="0" value="${hunt.attempts}" required></div><div class="field"><label>Probabilidad: 1 entre…</label><input id="he-odds" class="control" type="number" min="1" step="any" value="${1/hunt.probability}" required></div><div class="field full"><label>Segundos por intento</label><input id="he-seconds" class="control" type="number" step="any" min="0.01" value="${hunt.seconds_per_attempt||''}" placeholder="Sin especificar"></div></div><div class="form-actions"><button class="btn btn-primary" type="submit">Guardar</button></div></form>`);
+  $('#he-count').disabled=hunt.status!=='active';
   if(hunt.sos_chains)$('#he-odds').closest('.field').remove();
   $('#hunt-edit').addEventListener('submit',async e=>{e.preventDefault();try{
-    const data={save_id:hunt.save_id,attempts:Number($('#he-count').value)};
+    const data={save_id:hunt.save_id};
+    if(hunt.status==='active')data.attempts=Number($('#he-count').value);
     if(!hunt.sos_chains)data.probability=1/Number($('#he-odds').value);
     if($('#he-seconds').value)data.seconds_per_attempt=Number($('#he-seconds').value);
     await patch('/api/hunts/'+hunt.id,data);closeModal();await renderHunts();}catch(err){toast(err.message)}

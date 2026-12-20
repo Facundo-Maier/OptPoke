@@ -197,6 +197,10 @@ def update_hunt(hunt_id: int, values: dict) -> dict:
             if not row:
                 raise InvalidHuntChange("Seleccioná la partida para registrar intentos")
             count = values.get("attempts", row["attempts"] + delta)
+            if count != row["attempts"] and (
+                old["status"] != "active" or values.get("status", "active") != "active"
+            ):
+                raise InvalidHuntChange("Activá la cacería para modificar los intentos")
             if count < 0:
                 raise InvalidHuntChange("Los intentos no pueden ser negativos")
             if old["sos_chains"]:

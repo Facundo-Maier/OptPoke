@@ -465,6 +465,7 @@ button.dex-status:hover{background:#38583c;border-color:#729457}
 .dex-games-filter-planned span{color:var(--subtle);font-size:10px}
 .hunt-meta .tag{gap:.35em}
 .counter-action{touch-action:none;user-select:none;-webkit-touch-callout:none}
+.counter-action:disabled{opacity:.4;cursor:not-allowed}
 .phase-log{margin-top:16px;padding-top:12px;border-top:1px solid var(--border-soft);font-size:13px}
 .phase-log summary{cursor:pointer;color:var(--accent)}
 .phase-log ul{list-style:none;padding:0;max-height:16rem;overflow:auto;margin-bottom:0}
