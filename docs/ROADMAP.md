@@ -44,7 +44,7 @@ El filtro de la Dex por juegos disponibles figura como «Próximamente». Su imp
 Cada cacería tiene un objetivo, un juego y un método. Puede empezar sin partida y sumar los intentos de varias partidas del mismo juego.
 
 - [ ] **Seguimiento.** Elegir qué partida recibe los intentos, cargar la duración de cada sesión a mano y registrar opcionalmente la especie de cada shiny secundario (fase).
-- [x] **Métodos por juego.** Al crear una cacería, elegir Personalizado o, en Sword y Shield, Dynamax Adventures. En este último, cada aventura terminada cuenta como un intento del objetivo. La probabilidad inicial depende del juego, el método y el Shiny Charm configurado manualmente o tomado de una partida.
+- [x] **Métodos por juego.** Personalizado, Dynamax Adventures en Sword y Shield y cadenas SOS en Sun, Moon y sus versiones Ultra. Cada método aplica las reglas del juego y del Shiny Charm cuando corresponde.
 - [ ] **Estadísticas.** Mostrar intentos, tiempos observados y estimados y probabilidad acumulada por partida y en total, respetando las condiciones de cada sesión, incluido el Shiny Charm.
 - [ ] **Migración y respaldos.** Conservar cada cacería con su estado, intentos, probabilidades y fases, incluso las de intento desconocido. Dejar el historial sin partida y permitir completar el juego si falta. Verificar que actualizar o restaurar conserva los totales.
 

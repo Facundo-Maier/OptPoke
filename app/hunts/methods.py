@@ -1,5 +1,7 @@
 """Métodos disponibles y denominadores por juego, sin y con Shiny Charm."""
 
+from . import sos
+
 # https://www.serebii.net/swordshield/dynamaxadventures.shtml
 METHODS = {
     "dynamax_adventures": {
@@ -11,6 +13,9 @@ METHODS = {
 
 def methods_for_game(game: str) -> list[dict]:
     options = [{"key": "custom", "name": "Personalizado"}]
+    if game in sos.GAMES:
+        options.append({"key": "sos", "name": "SOS Hunt", "denominator": 4096,
+                        "charm_denominator": 1 / sos.cumulative_probability(sos.BASE, 3)})
     for key, method in METHODS.items():
         if game in method["games"]:
             normal, charm = method["games"][game]

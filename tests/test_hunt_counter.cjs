@@ -3,6 +3,30 @@ const assert=require('node:assert/strict');
 const vm=require('node:vm');
 const source=require('node:fs').readFileSync('static/app.js','utf8');
 
+test('configured shortcut adds once and ignores repeats, modifiers, forms and modals',()=>{
+  let keydown,clicks=0,editing=false,modal=false;
+  const card={querySelector:()=>({click(){clicks++;}})};
+  const document={
+    activeElement:{matches:()=>editing},
+    querySelector:()=>({closest:()=>card}),
+    addEventListener(type,fn){keydown=fn;},
+  };
+  const context=vm.createContext({document,state:{page:'hunts'},huntKey:'KeyK',
+    $:()=>({classList:{contains:()=>!modal}})});
+  vm.runInContext(source.slice(source.indexOf('// Counter keyboard shortcut'),source.indexOf("\ngo('shiny');")),context);
+  const press=options=>keydown({code:'KeyK',preventDefault(){},...options});
+  press();
+  press({repeat:true});
+  press({ctrlKey:true});
+  press({code:'Space'});
+  editing=true;
+  press();
+  editing=false;
+  modal=true;
+  press();
+  assert.equal(clicks,1);
+});
+
 test('tap counts once, holding repeats and release or cancellation stops it',async()=>{
   const events={};
   const button={

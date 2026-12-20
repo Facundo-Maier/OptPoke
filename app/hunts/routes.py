@@ -65,6 +65,7 @@ def add_instance(hunt_id: int, data: InstanceNew):
 
 
 class HuntPatch(BaseModel):
+    reset_chain: bool = False
     save_id: int | None = Field(default=None, ge=0)
     delta: int | None = Field(default=None, ge=-100000, le=100000)
     attempts: int | None = Field(default=None, ge=0)

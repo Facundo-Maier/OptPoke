@@ -50,6 +50,7 @@ CREATE TABLE IF NOT EXISTS bank_tasks (
     UNIQUE(game, source_row)
 );
 CREATE TABLE IF NOT EXISTS hunts (
+    sos_chains TEXT,
     id INTEGER PRIMARY KEY,
     pokemon TEXT NOT NULL,
     game TEXT NOT NULL DEFAULT '',

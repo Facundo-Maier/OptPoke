@@ -1,6 +1,22 @@
 """Contratos HTTP que deben conservarse al extraer el módulo de cacerías."""
 
 
+def test_inactive_hunts_lock_attempts_until_reactivated(client):
+    hunt = client.post("/api/hunts", json={"pokemon": "Mew", "probability": .1}).json()
+    url = f"/api/hunts/{hunt['id']}"
+    client.patch(url, json={"attempts": 12})
+    for status in ("paused", "completed"):
+        assert client.patch(url, json={"status": status}).status_code == 200
+        for change in ({"delta": 1}, {"delta": -1}, {"attempts": 0},
+                       {"status": "active", "save_id": 0, "attempts": 13}):
+            assert client.patch(url, json=change).status_code == 422
+        saved = client.patch(url, json={"seconds_per_attempt": 15}).json()
+        assert saved["attempts"] == 12 and saved["status"] == status
+        assert client.patch(url, json={"status": "active"}).status_code == 200
+        assert client.patch(url, json={"delta": 1}).json()["attempts"] == 13
+        assert client.patch(url, json={"delta": -1}).json()["attempts"] == 12
+
+
 def test_delete_phase_is_scoped_and_recalculates_current_probability(client):
     def create():
         hunt = client.post("/api/hunts", json={"pokemon": "Mew", "probability": .1}).json()

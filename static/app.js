@@ -406,6 +406,7 @@ function setupCardFolding(root){
       if(folded)foldedCards.add(card.dataset.fold);
       else foldedCards.delete(card.dataset.fold);
       card.classList.toggle('is-folded',folded);
+      if(card.dataset.hunt)updateShortcutTargets();
       button.setAttribute('aria-expanded',String(!folded));
       button.textContent=folded?'Expandir':'Minimizar';
       button.setAttribute('aria-label',button.textContent+' '+header.querySelector('h2').textContent);
@@ -634,12 +635,23 @@ function bindCounter(button,step){
   });
 }
 
+function updateShortcutTargets(){
+  const buttons=Array.from(document.querySelectorAll('[data-key-target]'));
+  const visible=buttons.filter(button=>!button.closest('.is-folded'));
+  for(const button of buttons){
+    const selected=visible.length===1?visible[0]===button:Number(button.dataset.keyTarget)===keyboardHuntId;
+    button.setAttribute('aria-pressed',String(selected));
+    button.textContent=selected?'Tecla activa · '+shortcutLabel():'Usar teclado';
+    button.classList.toggle('btn-primary',selected);
+  }
+}
+
 async function renderHunts(){
   const openLogs=new Set(Array.from(document.querySelectorAll('.phase-log[open]'),log=>log.dataset.log));
   const hunts=await request('/api/hunts');
   app.innerHTML=head('SEGUIMIENTO DE INTENTOS','Cacerías','Contador y probabilidad acumulada. Las phases registran shiny que no eran el objetivo.',`<button id="new-hunt" class="btn btn-primary">+ Nueva cacería</button>`)+
     `<div class="section-title">Cacerías registradas <span class="tiny">${hunts.length} cacerías</span></div><div class="hunt-list" id="hunt-list"></div>
-    <div class="notice"><strong>Cálculo actual:</strong> intentos independientes con la probabilidad registrada para cada partida. SOS, cadenas y otros métodos variables se incorporarán con sus propias reglas verificadas.</div>`;
+    ${hunts.some(hunt=>hunt.sos_chains)?'<div class="notice">En SOS, sumá un intento por cada aliado que aparece. La probabilidad es la de obtener un shiny entre los aliados, independientemente de su especie. Reiniciá la cadena cuando termine el combate.</div>':''}`;
   $('#new-hunt').addEventListener('click',createHuntModal);
   if(!hunts.length){$('#hunt-list').innerHTML='<div class="empty"><div class="empty-icon">◉</div><strong>Todavía no hay cacerías</strong>Creá una o importá ShinyHunts.xlsm.</div>';return;}
   $('#hunt-list').innerHTML=hunts.map(h=>`<div class="hunt-card" data-hunt="${h.id}" data-fold="hunt-${h.id}"><div class="hunt-card-top"><div><div class="kicker">${h.status==='active'?'● ACTIVA':h.status==='completed'?'✓ COMPLETADA':'○ PAUSADA'}</div><h2>${html(h.pokemon)}</h2><div class="tiny">${html(h.method||'Método sin especificar')}${h.game?' · '+html(h.game):''}</div></div><span class="tag ${h.status==='completed'?'green':''}">${nf.format(h.recorded_phases)} ${h.recorded_phases===1?'phase':'phases'}</span></div>
@@ -652,7 +664,20 @@ async function renderHunts(){
     const hunt=hunts.find(x=>x.id===Number(card.dataset.hunt));
     const selector=card.querySelector('[data-instance]');
     card.querySelector('.phase-log').open=openLogs.has(String(hunt.id));
-    card.addEventListener('focusin',()=>{keyboardHuntId=hunt.id;});
+    if(hunt.status==='active'){
+      const target=document.createElement('button');
+      target.className='btn btn-small';
+      target.dataset.keyTarget=String(hunt.id);
+      target.addEventListener('click',()=>{
+        keyboardHuntId=hunt.id;
+        updateShortcutTargets();
+        target.blur();
+      });
+      selector.parentElement.append(target);
+    }
+    if(hunt.sos_chains){
+      selector.parentElement.insertAdjacentHTML('beforeend','<button class="btn btn-small" data-action="reset-chain">Reiniciar cadena</button>');
+    }
     function populateInstances(saveId){
       selector.innerHTML=hunt.instances.map(row=>`<option value="${row.save_id}">${html(row.name)} · ${nf.format(row.attempts)}</option>`).join('');
       if(hunt.instances.some(row=>row.save_id===saveId))selector.value=String(saveId);
@@ -670,8 +695,13 @@ async function renderHunts(){
         `Tiempo estimado invertido: ${Math.round(hunt.attempts*hunt.seconds_per_attempt/60)} min`;
       huntSelections.set(hunt.id,row.save_id);
       card.querySelector('.big-counter').textContent=nf.format(row.attempts);
-      card.querySelector('[data-instance-odds]').textContent=
-        `Selección · ${percent(row.cumulative)} · 1 / ${row.probability?nf.format(Math.round(1/row.probability)):'?'}`;
+      const odds=card.querySelector('[data-instance-odds]');
+      if(hunt.sos_chains){
+        odds.textContent=`Selección · ${percent(row.cumulative)} · Cadena: ${row.chain} · Próximo aliado: ≈ 1/${nf.format(Math.round(1/row.next_probability))} (${row.next_rolls} tiradas)`;
+        card.querySelector('[data-action="reset-chain"]').disabled=row.chain===0;
+      }else{
+        odds.textContent=`Selección · ${percent(row.cumulative)} · 1 / ${row.probability?nf.format(Math.round(1/row.probability)):'?'}`;
+      }
     }
     selector.addEventListener('change',showInstance);
     showInstance();
@@ -708,11 +738,20 @@ async function renderHunts(){
       });
     });
     card.querySelectorAll('[data-delta]').forEach(button=>{
-      bindCounter(button,()=>changeCount(Number(button.dataset.delta)));
+      button.disabled=hunt.status!=='active';
+      if(!button.disabled)bindCounter(button,()=>changeCount(Number(button.dataset.delta)));
     });
     card.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',async()=>{
       const action=b.dataset.action;
       await queue;
+      if(action==='reset-chain'){
+        if(!confirm('¿Reiniciar la cadena SOS de esta partida? Se mantienen los intentos y las probabilidades acumuladas.'))return;
+        try{
+          Object.assign(hunt,await patch('/api/hunts/'+hunt.id,{reset_chain:true,save_id:selected().save_id}));
+          showInstance();
+        }catch(error){toast(error.message);}
+        return;
+      }
       if(action==='instance')return linkHuntSave(hunt);
       if(action==='edit')return editHuntModal({...hunt,...selected(),id:hunt.id});
       if(action==='phase')return phaseModal(hunt);
@@ -721,6 +760,7 @@ async function renderHunts(){
       catch(e){toast(e.message)}
     }));
   });
+  updateShortcutTargets();
 }
 async function createHuntModal(){
   let catalog,profiles;
@@ -735,7 +775,7 @@ async function createHuntModal(){
     <div class="field full"><label for="h-profile">Partida (opcional)</label><select id="h-profile" class="control"><option value="">Sin partida asignada</option></select></div>
     <div class="field full hidden" id="h-settings">
       <label><input type="checkbox" id="h-charm"> Shiny Charm</label>
-      <small>En Dynamax Adventures, contá un intento por aventura terminada.</small>
+      <small id="h-rule"></small>
     </div>
     <div class="field"><label>Probabilidad: 1 entre…</label><input id="h-denom" class="control" type="number" min="1" step="any" value="4096" required></div>
     <div class="field"><label>Segundos por intento (opcional)</label><input id="h-seconds" class="control" type="number" min="0.01" step="any" placeholder="Ej. 35"></div></div>
@@ -746,13 +786,17 @@ async function createHuntModal(){
   function updateOdds(){
     const rule=methods.find(item=>item.key===method.value);
     const preset=Boolean(rule?.denominator);
+    $('#h-rule').textContent=method.value==='sos'
+      ?'Contá solo aliados que aparecen. La probabilidad inicial mejora en los aliados 11, 21 y 31.'+
+        (['Sun','Moon'].includes(game.value)?' Después del 255 vuelve al tramo inicial.':'')
+      :'En Dynamax Adventures, contá un intento por aventura terminada.';
     $('#h-custom').classList.toggle('hidden',preset);
     $('#h-settings').classList.toggle('hidden',!preset);
     denominator.readOnly=preset;
     const save=profiles.items.find(item=>String(item.id)===profile.value);
     charm.disabled=Boolean(save);
     if(save)charm.checked=Boolean(save.shiny_charm);
-    denominator.value=preset?(charm.checked?rule.charm_denominator:rule.denominator):customOdds;
+    denominator.value=preset?Math.round(charm.checked?rule.charm_denominator:rule.denominator):customOdds;
   }
   game.addEventListener('change',()=>{
     methods=catalog.find(item=>item.game===game.value)?.methods||[];
@@ -785,8 +829,12 @@ async function createHuntModal(){
 }
 function editHuntModal(hunt){
   modal('Editar · '+hunt.pokemon,`<form id="hunt-edit"><div class="form-grid"><div class="field"><label>Intentos · ${html(hunt.name)}</label><input class="control" id="he-count" type="number" min="0" value="${hunt.attempts}" required></div><div class="field"><label>Probabilidad: 1 entre…</label><input id="he-odds" class="control" type="number" min="1" step="any" value="${1/hunt.probability}" required></div><div class="field full"><label>Segundos por intento</label><input id="he-seconds" class="control" type="number" step="any" min="0.01" value="${hunt.seconds_per_attempt||''}" placeholder="Sin especificar"></div></div><div class="form-actions"><button class="btn btn-primary" type="submit">Guardar</button></div></form>`);
+  $('#he-count').disabled=hunt.status!=='active';
+  if(hunt.sos_chains)$('#he-odds').closest('.field').remove();
   $('#hunt-edit').addEventListener('submit',async e=>{e.preventDefault();try{
-    const data={save_id:hunt.save_id,attempts:Number($('#he-count').value),probability:1/Number($('#he-odds').value)};
+    const data={save_id:hunt.save_id};
+    if(hunt.status==='active')data.attempts=Number($('#he-count').value);
+    if(!hunt.sos_chains)data.probability=1/Number($('#he-odds').value);
     if($('#he-seconds').value)data.seconds_per_attempt=Number($('#he-seconds').value);
     await patch('/api/hunts/'+hunt.id,data);closeModal();await renderHunts();}catch(err){toast(err.message)}
   });
@@ -860,10 +908,28 @@ function setupAustinImport(){
     });
   }
 }
+let huntKey='';
+try{huntKey=localStorage.getItem('optpoke-hunt-key')||'';}catch{}
+function shortcutLabel(){
+  if(!huntKey)return 'Espacio / + numérico';
+  if(huntKey==='Space')return 'Espacio';
+  return huntKey.replace(/^Key|^Digit/,'');
+}
+function saveShortcut(code){
+  huntKey=code;
+  try{localStorage.setItem('optpoke-hunt-key',code);}
+  catch{toast('El atajo solo se guardó para esta sesión');}
+  $('#hunt-key').textContent=shortcutLabel();
+}
+
 async function renderSettings(){
   const spriteCache=await request('/api/sprites/cache-status');
   app.innerHTML=head('PREFERENCIAS','Configuración','Elegí tus juegos y guardá una copia portable del progreso.')+
     `<div class="panel"><h2>Juegos y partidas</h2><p class="description">Administrá tus juegos y múltiples partidas, con Shiny Charm independiente. Las nuevas tareas Bank seleccionan una de esas partidas.</p><div class="hunt-actions"><button id="go-games" type="button" class="btn btn-primary">Gestionar mis juegos</button></div></div>
+     <div class="panel"><h2>Tecla para sumar un intento</h2>
+     <p class="description">En Cacerías, usá «Usar teclado» para elegir entre varias cacerías activas. Cada pulsación suma un intento en la partida seleccionada.</p>
+     <div class="hunt-actions"><button type="button" class="btn btn-primary" id="hunt-key" aria-label="Cambiar tecla de cacería">${html(shortcutLabel())}</button>
+     <button type="button" class="btn" id="reset-key">Restablecer</button></div></div>
      <div class="panel"><h2>Datos y copias de seguridad</h2><p class="description">El archivo JSON incluye objetivos, tareas Bank, cacerías, phases y configuración. Tu base SQLite vive fuera del código.</p>
      <div class="hunt-actions"><a class="btn" href="/api/backup" download="optpoke-backup.json">↓ Exportar respaldo JSON</a><button id="import-backup" class="btn">↑ Importar respaldo JSON</button><input id="backup-input" type="file" accept=".json,application/json" class="hidden"></div>
      <p class="note">Importar un respaldo sustituye el progreso local actual. Exportá uno primero.</p></div>
@@ -882,6 +948,24 @@ async function renderSettings(){
      <div class="kicker">${spriteCache.images.toLocaleString('es-UY')} imágenes · ${(spriteCache.bytes/1048576).toFixed(1)} MB · ${spriteCache.missing} ausencias recordadas</div>
      <p class="note">${spriteCache.offline?'Modo sin conexión activado: no se hacen solicitudes externas.':'Modo normal: solo se consultan fuentes externas cuando falta una imagen en la caché.'} Para iniciar sin ninguna descarga externa: <code>OPTPOKE_SPRITES_OFFLINE=1 python -m uvicorn app.main:app --reload</code>. Las imágenes que aún no estén guardadas mostrarán un marcador.</p></div>`;
   $('#go-games').addEventListener('click',()=>go('games'));
+  const keyButton=$('#hunt-key');
+  keyButton.addEventListener('click',()=>{
+    keyButton.focus();
+    keyButton.textContent='Pulsá una tecla · Escape para cancelar';
+    keyButton.onkeydown=event=>{
+      if(event.code==='Tab')return;
+      event.preventDefault();
+      event.stopPropagation();
+      if(event.repeat||event.ctrlKey||event.altKey||event.metaKey||event.shiftKey||!event.code)return;
+      if(event.code!=='Escape')saveShortcut(event.code);
+      keyButton.blur();
+    };
+  });
+  keyButton.addEventListener('blur',()=>{
+    keyButton.onkeydown=null;
+    keyButton.textContent=shortcutLabel();
+  });
+  $('#reset-key').addEventListener('click',()=>saveShortcut(''));
   setupAustinImport();
   $('#import-backup').addEventListener('click',()=>$('#backup-input').click());
   $('#backup-input').addEventListener('change',async e=>{
@@ -892,15 +976,16 @@ async function renderSettings(){
   });
 }
 // Counter keyboard shortcut when a hunt is visible and the user is not typing.
-document.addEventListener('keydown',async e=>{
-  if(state.page!=='hunts'||!$('#modal-layer').classList.contains('hidden')||['INPUT','TEXTAREA','SELECT','BUTTON'].includes(document.activeElement?.tagName))return;
-  if(e.code!=='Space'&&e.code!=='NumpadAdd')return;
-  const activeCards=Array.from(document.querySelectorAll('.hunt-card:not(.is-folded)')).filter(
-    card=>card.querySelector('.kicker').textContent.includes('ACTIVA'));
-  const card=activeCards.length===1?activeCards[0]:activeCards.find(item=>Number(item.dataset.hunt)===keyboardHuntId);
+document.addEventListener('keydown',e=>{
+  if(state.page!=='hunts'||!$('#modal-layer').classList.contains('hidden'))return;
+  if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey)return;
+  if(huntKey?e.code!==huntKey:!['Space','NumpadAdd'].includes(e.code))return;
+  if(document.activeElement?.matches('input,textarea,select,[contenteditable]'))return;
+  if(['Space','Enter','NumpadEnter'].includes(e.code)&&document.activeElement?.matches('button,summary,a'))return;
+  const card=document.querySelector('.hunt-card:not(.is-folded) [data-key-target][aria-pressed="true"]')?.closest('.hunt-card');
   if(!card)return;
   e.preventDefault();
-  card.querySelector('[data-delta="1"]').click();
+  if(!e.repeat)card.querySelector('[data-delta="1"]').click();
 });
 go('shiny');
 
