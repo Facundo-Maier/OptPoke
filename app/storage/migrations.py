@@ -35,6 +35,12 @@ def initialize() -> None:
         for column in ("recorded_at", "attempts_by_save"):
             if column not in phase_fields:
                 db.execute(f"ALTER TABLE hunt_phases ADD COLUMN {column} TEXT")
+        if "species" not in phase_fields:
+            # A free-form note is not reliable evidence of the shiny species.
+            db.execute(
+                "ALTER TABLE hunt_phases ADD COLUMN species TEXT "
+                "CHECK (species IS NULL OR length(trim(species)) BETWEEN 1 AND 100)"
+            )
         migrate_goals_ot(db)
         fields = {row["name"] for row in db.execute("PRAGMA table_info(goals)")}
         if "pending_evolution" not in fields:

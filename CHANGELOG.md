@@ -1,5 +1,13 @@
 # Historial de cambios
 
+## Sin publicar
+
+### Cacerías v0.3 — Especie de fases
+
+- Cada fase nueva puede identificar el Pokémon shiny secundario encontrado, separado de la nota libre.
+- El historial y la API exponen la especie sin modificar intentos ni probabilidades.
+- Migración SQLite aditiva y respaldos JSON compatibles con fases antiguas sin especie; no se adivinan nombres desde notas.
+
 ## 0.2.0 — 2026-12-10
 
 ### Juegos, partidas y Bank

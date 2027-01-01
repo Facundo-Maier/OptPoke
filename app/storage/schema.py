@@ -71,7 +71,8 @@ CREATE TABLE IF NOT EXISTS hunt_phases (
     at_attempt INTEGER NOT NULL CHECK (at_attempt >= 0),
     recorded_at TEXT,
     attempts_by_save TEXT,
-    note TEXT NOT NULL DEFAULT ''
+    note TEXT NOT NULL DEFAULT '',
+    species TEXT CHECK (species IS NULL OR length(trim(species)) BETWEEN 1 AND 100)
 );
 CREATE TABLE IF NOT EXISTS games (
     name TEXT PRIMARY KEY,
