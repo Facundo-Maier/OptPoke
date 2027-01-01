@@ -595,10 +595,13 @@ async function linkHuntSave(hunt){
   }catch(error){toast(error.message);}
 }
 
+/** Mostrar fases conocidas con especie opcional y nota sin inferencias. */
 function phaseLog(hunt){
   const entries=hunt.phases.slice().reverse().map(phase=>{
     const time=phase.recorded_at?new Date(phase.recorded_at).toLocaleString('es-UY'):'Sin fecha';
-    return `<li><div><strong>Intento ${nf.format(phase.at_attempt)}</strong> · ${html(phase.note||'Sin nota')}
+    const species=phase.species?` · Shiny: <strong>${html(phase.species)}</strong>`:'';
+    const note=phase.note?` · ${html(phase.note)}`:'';
+    return `<li><div><strong>Intento ${nf.format(phase.at_attempt)}</strong>${species}${note||(!species?' · Sin especie ni nota':'')}
       <small>Registro · ${html(time)}</small></div>
       <button type="button" class="btn btn-small" data-delete-phase="${phase.id}" aria-label="Eliminar phase del intento ${phase.at_attempt}">Eliminar</button></li>`;
   }).join('');
@@ -839,10 +842,11 @@ function editHuntModal(hunt){
     await patch('/api/hunts/'+hunt.id,data);closeModal();await renderHunts();}catch(err){toast(err.message)}
   });
 }
+/** Registrar una phase con especie shiny opcional, separada de la nota. */
 function phaseModal(hunt){
-  modal('Registrar phase · '+hunt.pokemon,`<p class="description" style="margin-bottom:19px">Anotá el número de intento en el que apareció un shiny que no era tu objetivo.</p><form id="phase-form"><div class="form-grid"><div class="field"><label>Intento / aventura</label><input id="phase-number" class="control" type="number" min="0" max="${hunt.attempts}" value="${hunt.attempts}" required></div><div class="field"><label>Nota (opcional)</label><input id="phase-note" class="control" maxlength="200" placeholder="Ej. Golduck"></div></div><div class="form-actions"><button class="btn btn-primary" type="submit">Registrar</button></div></form>`);
+  modal('Registrar phase · '+hunt.pokemon,`<p class="description" style="margin-bottom:19px">Anotá el intento en el que apareció un shiny secundario. La especie es opcional y no cambia las probabilidades.</p><form id="phase-form"><div class="form-grid"><div class="field"><label for="phase-number">Intento / aventura</label><input id="phase-number" class="control" type="number" min="0" max="${hunt.attempts}" value="${hunt.attempts}" required></div><div class="field"><label for="phase-species">Pokémon shiny encontrado (opcional)</label><input id="phase-species" class="control" maxlength="100" placeholder="Ej. Golduck"></div><div class="field full"><label for="phase-note">Nota (opcional)</label><input id="phase-note" class="control" maxlength="200" placeholder="Ej. Apareció durante una cadena SOS"></div></div><div class="form-actions"><button class="btn btn-primary" type="submit">Registrar</button></div></form>`);
   $('#phase-form').addEventListener('submit',async e=>{e.preventDefault();try{
-    await request(`/api/hunts/${hunt.id}/phases`,{method:'POST',body:JSON.stringify({at_attempt:Number($('#phase-number').value),note:$('#phase-note').value})});
+    await request(`/api/hunts/${hunt.id}/phases`,{method:'POST',body:JSON.stringify({at_attempt:Number($('#phase-number').value),species:$('#phase-species').value.trim()||null,note:$('#phase-note').value})});
     closeModal();
     toast('Phase registrada');
     await renderHunts();

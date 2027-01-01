@@ -19,7 +19,7 @@ WRITABLE = {
     "bank_tasks": {"id", "game", "pokemon", "form_name", "comments", "shiny", "ot_exception", "required", "caught", "in_home", "source_row", "goal_id", "save_id", "ot_origin", "synced_home", "imported_home_floor"},
     "bank_game_status": {"game", "started", "prepared"},
     "hunts": {"id", "pokemon", "game", "method", "probability", "seconds_per_attempt", "attempts", "status", "shiny_found", "unknown_phases", "source", "created_at", "sos_chains"},
-    "hunt_phases": {"id", "hunt_id", "at_attempt", "note", "recorded_at", "attempts_by_save"},
+    "hunt_phases": {"id", "hunt_id", "at_attempt", "note", "recorded_at", "attempts_by_save", "species"},
     "hunt_instances": {"hunt_id", "save_id", "attempts", "probability"},
     "games": {"name", "available", "shiny_charm"},
     "game_saves": {"id", "game", "name", "shiny_charm"},
@@ -64,6 +64,13 @@ def restore_backup_data(data: dict[str, list[dict]]) -> dict:
             if tab == "hunt_phases":
                 item.setdefault("recorded_at", None)
                 item.setdefault("attempts_by_save", None)
+                item.setdefault("species", None)
+                species = item["species"]
+                if species is not None and (
+                    not isinstance(species, str) or not species.strip()
+                    or len(species) > 100
+                ):
+                    raise InvalidBackup("Especie de phase inválida")
                 if item["attempts_by_save"] is not None:
                     try:
                         counts = json.loads(item["attempts_by_save"])

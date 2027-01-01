@@ -15,7 +15,7 @@ No hay cuentas ni sincronización con servicios externos. La base SQLite y la ca
 | `app/main.py` | Inicializa FastAPI y SQLite, registra rutas y sirve el HTML inicial. |
 | `app/dex/routes.py`, `service.py`, `repository.py` | API de objetivos y resumen, ediciones transaccionales de Pokédex y consultas SQLite. El resumen reúne también contadores Bank y cacerías. |
 | `app/bank/routes.py`, `task_service.py`, `repository.py`, `link_validation.py`, `home_reconciliation.py` | API Bank, operaciones transaccionales, consultas SQLite, validación de vínculos y conciliación de créditos Bank → HOME. |
-| `app/hunts/routes.py`, `service.py`, `repository.py`, `probability.py` | API de cacerías, operaciones transaccionales, consultas SQLite y probabilidad acumulada. |
+| `app/hunts/routes.py`, `service.py`, `repository.py`, `probability.py` | API de cacerías, operaciones transaccionales, consultas SQLite y probabilidad acumulada; las fases registran opcionalmente la especie secundaria sin alterar los cálculos. |
 | `app/math_utils.py` | Importación de compatibilidad para el cálculo de probabilidad trasladado a cacerías. |
 | `app/games/routes.py`, `service.py`, `repository.py`, `order.py` | API de juegos y partidas, operaciones transaccionales, persistencia y orden del catálogo compartido con Bank. |
 | `app/storage/connection.py`, `schema.py`, `migrations.py`, `catalog_seed.py` | Conexión y transacciones SQLite; esquema inicial; migraciones aditivas; catálogo, juegos y bloqueos iniciales. |

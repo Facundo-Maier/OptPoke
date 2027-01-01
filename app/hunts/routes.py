@@ -87,13 +87,14 @@ def update_hunt(hunt_id: int, patch: HuntPatch):
 class PhaseNew(BaseModel):
     at_attempt: int = Field(ge=0)
     note: str = Field(default="", max_length=200)
+    species: str | None = Field(default=None, max_length=100)
 
 
 @router.post("/api/hunts/{hunt_id}/phases", status_code=201)
 def add_phase(hunt_id: int, phase: PhaseNew):
     """Traducir errores de fase ausente o futura a HTTP."""
     try:
-        return service.add_phase(hunt_id, phase.at_attempt, phase.note)
+        return service.add_phase(hunt_id, phase.at_attempt, phase.note, phase.species)
     except service.HuntError as exc:
         raise _http_error(exc) from exc
 

@@ -60,11 +60,11 @@ def update_hunt(db: sqlite3.Connection, hunt_id: int, values: dict) -> dict:
 
 
 def create_phase(db: sqlite3.Connection, hunt_id: int, at_attempt: int, note: str,
-                 snapshot: str | None) -> int:
-    """Añadir una fase a la cacería y devolver su id, sin hacer commit."""
-    cur = db.execute("""INSERT INTO hunt_phases(hunt_id,at_attempt,note,recorded_at,attempts_by_save)
-                        VALUES(?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'),?)""",
-                     (hunt_id, at_attempt, note, snapshot))
+                 snapshot: str | None, species: str | None = None) -> int:
+    """Insertar fase, especie opcional y snapshot, sin hacer commit."""
+    cur = db.execute("""INSERT INTO hunt_phases(hunt_id,at_attempt,note,recorded_at,attempts_by_save,species)
+                        VALUES(?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'),?,?)""",
+                     (hunt_id, at_attempt, note, snapshot, species))
     return cur.lastrowid
 
 

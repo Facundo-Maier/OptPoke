@@ -77,7 +77,7 @@ def _with_instances(db, hunt):
     hunt["cumulative"] = rows[0]["cumulative"] if len(rows) == 1 else 1 - failure
     phases = repository.list_phases(db, hunt["id"])
     hunt["phase_attempts"], hunt["phase_cumulative"] = _phase_stats(hunt, phases)
-    hunt["phases"] = [{key: phase[key] for key in ("id", "at_attempt", "note", "recorded_at")}
+    hunt["phases"] = [{key: phase[key] for key in ("id", "at_attempt", "note", "species", "recorded_at")}
                       for phase in phases]
     return hunt
 
@@ -224,11 +224,14 @@ def update_hunt(hunt_id: int, values: dict) -> dict:
         return _with_instances(db, updated)
 
 
-def add_phase(hunt_id: int, at_attempt: int, note: str) -> dict:
-    """Registrar una fase hasta el intento actual; devolver id e información recibida.
+def add_phase(hunt_id: int, at_attempt: int, note: str,
+              species: str | None = None) -> dict:
+    """Registrar una fase con especie opcional y nota independiente.
 
-    Rechaza cacerías ausentes y fases futuras. No cambia el contador de intentos.
+    Valida la cacería y el intento, normaliza espacios de la especie y
+    escribe dentro de una transacción. No cambia intentos ni probabilidades.
     """
+    species = species.strip() or None if species is not None else None
     with connect() as db:
         db.execute("BEGIN IMMEDIATE")
         hunt = repository.get_hunt(db, hunt_id)
@@ -242,8 +245,8 @@ def add_phase(hunt_id: int, at_attempt: int, note: str) -> dict:
             snapshot = json.dumps({row["save_id"]: row["attempts"] for row in rows})
         elif len(rows) == 1:
             snapshot = json.dumps({rows[0]["save_id"]: at_attempt})
-        phase_id = repository.create_phase(db, hunt_id, at_attempt, note, snapshot)
-        return {"id": phase_id, "at_attempt": at_attempt, "note": note}
+        phase_id = repository.create_phase(db, hunt_id, at_attempt, note, snapshot, species)
+        return {"id": phase_id, "at_attempt": at_attempt, "note": note, "species": species}
 
 
 def delete_phase(hunt_id: int, phase_id: int) -> dict:
