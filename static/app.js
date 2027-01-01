@@ -649,6 +649,20 @@ function updateShortcutTargets(){
   }
 }
 
+async function deleteHunt(hunt,card,button){
+  const title=[hunt.pokemon,hunt.game,hunt.method].filter(Boolean).join(' · ');
+  if(!confirm(`¿Eliminar la cacería de ${title}?\n\nSe borrarán todos sus intentos (${nf.format(hunt.attempts)}), cadenas y phases (${nf.format(hunt.recorded_phases)}). Las partidas se conservan. Esta acción es irreversible.`))return;
+  button.disabled=true;
+  try{
+    await request('/api/hunts/'+hunt.id,{method:'DELETE'});
+    huntSelections.delete(hunt.id);
+    foldedCards.delete(card.dataset.fold);
+    if(keyboardHuntId===hunt.id)keyboardHuntId=null;
+    if(state.page==='hunts')await renderHunts();
+    toast('Cacería eliminada');
+  }catch(error){button.disabled=false;toast(error.message);}
+}
+
 async function renderHunts(){
   const openLogs=new Set(Array.from(document.querySelectorAll('.phase-log[open]'),log=>log.dataset.log));
   const hunts=await request('/api/hunts');
@@ -661,7 +675,9 @@ async function renderHunts(){
     <div class="hunt-actions"><select class="control" data-instance aria-label="Partida para los intentos"></select><button class="btn btn-small" data-action="instance">Vincular partida</button></div>
     <div class="counter-area"><button class="btn counter-action" data-delta="-1" aria-label="Restar intento">−</button><div class="counter-details"><div class="big-counter"></div><div class="tiny" data-total>${nf.format(h.attempts)} INTENTOS EN TOTAL</div></div><button class="btn btn-primary counter-action" data-delta="1" aria-label="Sumar intento">+</button></div>
     <div class="hunt-meta"><span class="tag"><span>Probabilidad global:</span><strong data-global>${percent(h.cumulative)}</strong></span><span class="tag" data-phase-odds></span><span class="tag" data-instance-odds></span>${h.seconds_per_attempt?`<span class="tag" data-time>Tiempo estimado invertido: ${Math.round(h.attempts*h.seconds_per_attempt/60)} min</span>`:''}${h.shiny_found?'<span class="tag green">Shiny objetivo obtenido</span>':''}</div>
-    <div class="hunt-actions"><button data-action="phase" class="btn btn-small">✧ Registrar phase</button><button data-action="edit" class="btn btn-small">Editar intentos / tiempos</button><button data-action="state" class="btn btn-small">${h.status==='active'?'Pausar':h.status==='completed'?'Marcar activa':'Reanudar'}</button><button data-action="complete" class="btn btn-small">Marcar completada</button></div>${phaseLog(h)}</div>`).join('');
+    <div class="hunt-actions"><button data-action="phase" class="btn btn-small">✧ Registrar phase</button><button data-action="edit" class="btn btn-small">Editar intentos / tiempos</button><button data-action="state" class="btn btn-small">${h.status==='active'?'Pausar':h.status==='completed'?'Marcar activa':'Reanudar'}</button><button data-action="complete" class="btn btn-small">Marcar completada</button>
+      <button type="button" data-action="delete" class="btn btn-small">Eliminar cacería</button>
+    </div>${phaseLog(h)}</div>`).join('');
   setupCardFolding($('#hunt-list'));
   $('#hunt-list').querySelectorAll('[data-hunt]').forEach(card=>{
     const hunt=hunts.find(x=>x.id===Number(card.dataset.hunt));
@@ -747,6 +763,7 @@ async function renderHunts(){
     card.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',async()=>{
       const action=b.dataset.action;
       await queue;
+      if(action==='delete')return deleteHunt(hunt,card,b);
       if(action==='reset-chain'){
         if(!confirm('¿Reiniciar la cadena SOS de esta partida? Se mantienen los intentos y las probabilidades acumuladas.'))return;
         try{

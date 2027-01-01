@@ -129,6 +129,13 @@ def create_hunt(pokemon: str, game: str, method: str, probability: float | None,
         return hunt
 
 
+def delete_hunt(hunt_id: int) -> dict:
+    with connect() as db:
+        if not repository.delete_hunt(db, hunt_id):
+            raise HuntNotFound("Cacería no encontrada")
+    return {"deleted": hunt_id}
+
+
 def add_instance(hunt_id: int, save_id: int, assign_history: bool) -> dict:
     with connect() as db:
         db.execute("BEGIN IMMEDIATE")

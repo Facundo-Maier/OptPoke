@@ -1,6 +1,34 @@
 """Contratos HTTP que deben conservarse al extraer el módulo de cacerías."""
 
 
+def test_delete_hunt_preserves_shared_saves_and_other_history(client):
+    client.patch("/api/games/Sword", json={"available": True})
+    saves = [client.post("/api/game-saves", json={"game": "Sword", "name": name}).json()["id"]
+             for name in ("A", "B")]
+    urls = []
+    for _ in range(2):
+        hunt = client.post("/api/hunts", json={"pokemon": "Lugia", "probability": .1}).json()
+        url = f"/api/hunts/{hunt['id']}"
+        urls.append(url)
+        client.patch(url, json={"attempts": 10})
+        client.post(url + "/phases", json={"at_attempt": 5})
+        client.post(url + "/instances", json={"save_id": saves[0], "assign_history": True})
+    client.post(urls[0] + "/instances", json={"save_id": saves[1]})
+    client.patch(urls[0], json={"status": "paused"})
+    before = client.get("/api/backup").json()["data"]
+    assert len(before["hunt_instances"]) == 3 and len(before["hunt_phases"]) == 2
+    assert client.delete(urls[0]).status_code == 200
+    assert client.delete(urls[0]).status_code == 404
+    after = client.get("/api/backup").json()["data"]
+    assert after["game_saves"] == before["game_saves"]
+    assert after["hunts"] == [row for row in before["hunts"] if row["id"] == hunt["id"]]
+    for table in ("hunt_instances", "hunt_phases"):
+        assert after[table] == [row for row in before[table] if row["hunt_id"] == hunt["id"]]
+    client.patch(urls[1], json={"status": "completed"})
+    assert client.delete(urls[1]).status_code == 200
+    assert client.get("/api/hunts").json() == []
+
+
 def test_inactive_hunts_lock_attempts_until_reactivated(client):
     hunt = client.post("/api/hunts", json={"pokemon": "Mew", "probability": .1}).json()
     url = f"/api/hunts/{hunt['id']}"
