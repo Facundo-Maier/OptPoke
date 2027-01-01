@@ -694,7 +694,7 @@ async function renderHunts(){
       });
       selector.parentElement.append(target);
     }
-    if(hunt.sos_chains){
+    if(hunt.sos_chains||hunt.radar_chains){
       selector.parentElement.insertAdjacentHTML('beforeend','<button class="btn btn-small" data-action="reset-chain">Reiniciar cadena</button>');
     }
     function populateInstances(saveId){
@@ -715,7 +715,13 @@ async function renderHunts(){
       huntSelections.set(hunt.id,row.save_id);
       card.querySelector('.big-counter').textContent=nf.format(row.attempts);
       const odds=card.querySelector('[data-instance-odds]');
-      if(hunt.sos_chains){
+      if(hunt.radar_chains){
+        const scanning=row.chain===40;
+        card.querySelector('.big-counter').textContent=scanning?nf.format(row.scans):row.chain+' / 40';
+        card.querySelector('[data-total]').textContent=(scanning?'USOS DEL RADAR · CADENA 40':'ENCUENTROS')+' · '+nf.format(hunt.attempts)+' INTENTOS EN TOTAL';
+        odds.textContent=`Selección · ${percent(row.cumulative)} · ${scanning?'Próximo uso':'Próximo encuentro'} ≈ ${percent(row.next_probability)} (4 parches, sin bonus de captura)`;
+        card.querySelector('[data-action="reset-chain"]').disabled=!row.chain||hunt.status!=='active';
+      }else if(hunt.sos_chains){
         odds.textContent=`Selección · ${percent(row.cumulative)} · Cadena: ${row.chain} · Próximo aliado: ≈ 1/${nf.format(Math.round(1/row.next_probability))} (${row.next_rolls} tiradas)`;
         card.querySelector('[data-action="reset-chain"]').disabled=row.chain===0;
       }else{
@@ -765,7 +771,7 @@ async function renderHunts(){
       await queue;
       if(action==='delete')return deleteHunt(hunt,card,b);
       if(action==='reset-chain'){
-        if(!confirm('¿Reiniciar la cadena SOS de esta partida? Se mantienen los intentos y las probabilidades acumuladas.'))return;
+        if(!confirm('¿Reiniciar la cadena de esta partida? Se mantienen los intentos y las probabilidades acumuladas.'))return;
         try{
           Object.assign(hunt,await patch('/api/hunts/'+hunt.id,{reset_chain:true,save_id:selected().save_id}));
           showInstance();
@@ -794,7 +800,7 @@ async function createHuntModal(){
     <div class="field full" id="h-custom"><label for="h-label">Nombre del método (opcional)</label><input id="h-label" class="control" maxlength="100" placeholder="Ej. Resets"></div>
     <div class="field full"><label for="h-profile">Partida (opcional)</label><select id="h-profile" class="control"><option value="">Sin partida asignada</option></select></div>
     <div class="field full hidden" id="h-settings">
-      <label><input type="checkbox" id="h-charm"> Shiny Charm</label>
+      <label id="h-charm-label"><input type="checkbox" id="h-charm"> Shiny Charm</label>
       <small id="h-rule"></small>
     </div>
     <div class="field"><label>Probabilidad: 1 entre…</label><input id="h-denom" class="control" type="number" min="1" step="any" value="4096" required></div>
@@ -806,7 +812,10 @@ async function createHuntModal(){
   function updateOdds(){
     const rule=methods.find(item=>item.key===method.value);
     const preset=Boolean(rule?.denominator);
-    $('#h-rule').textContent=method.value==='sos'
+    $('#h-charm-label').classList.toggle('hidden',method.value==='poke_radar');
+    $('#h-rule').textContent=method.value==='poke_radar'
+      ?'Sumá un encuentro hasta llegar a 40. Después sumá cada uso del radar. La probabilidad inicial supone 4 parches sin bonus de captura.'
+      :method.value==='sos'
       ?'Contá solo aliados que aparecen. La probabilidad inicial mejora en los aliados 11, 21 y 31.'+
         (['Sun','Moon'].includes(game.value)?' Después del 255 vuelve al tramo inicial.':'')
       :'En Dynamax Adventures, contá un intento por aventura terminada.';
@@ -850,11 +859,11 @@ async function createHuntModal(){
 function editHuntModal(hunt){
   modal('Editar · '+hunt.pokemon,`<form id="hunt-edit"><div class="form-grid"><div class="field"><label>Intentos · ${html(hunt.name)}</label><input class="control" id="he-count" type="number" min="0" value="${hunt.attempts}" required></div><div class="field"><label>Probabilidad: 1 entre…</label><input id="he-odds" class="control" type="number" min="1" step="any" value="${1/hunt.probability}" required></div><div class="field full"><label>Segundos por intento</label><input id="he-seconds" class="control" type="number" step="any" min="0.01" value="${hunt.seconds_per_attempt||''}" placeholder="Sin especificar"></div></div><div class="form-actions"><button class="btn btn-primary" type="submit">Guardar</button></div></form>`);
   $('#he-count').disabled=hunt.status!=='active';
-  if(hunt.sos_chains)$('#he-odds').closest('.field').remove();
+  if(hunt.sos_chains||hunt.radar_chains)$('#he-odds').closest('.field').remove();
   $('#hunt-edit').addEventListener('submit',async e=>{e.preventDefault();try{
     const data={save_id:hunt.save_id};
     if(hunt.status==='active')data.attempts=Number($('#he-count').value);
-    if(!hunt.sos_chains)data.probability=1/Number($('#he-odds').value);
+    if(!hunt.sos_chains&&!hunt.radar_chains)data.probability=1/Number($('#he-odds').value);
     if($('#he-seconds').value)data.seconds_per_attempt=Number($('#he-seconds').value);
     await patch('/api/hunts/'+hunt.id,data);closeModal();await renderHunts();}catch(err){toast(err.message)}
   });

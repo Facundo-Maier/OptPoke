@@ -26,6 +26,7 @@ test('hunt form filters profiles and restores custom odds when changing games',a
   const catalog=[
     {game:'Sword',methods:[custom,{key:'da',name:'DA',denominator:300,charm_denominator:100}]},
     {game:'Crystal',methods:[custom]},
+    {game:'Pearl',methods:[custom,{key:'poke_radar',name:'Poké Radar',denominator:3139,charm_denominator:3139}]},
   ];
   const items=[{id:1,game:'Sword',name:'Alpha',shiny_charm:1},
     {id:2,game:'Crystal',name:'Beta',shiny_charm:0}];
@@ -45,6 +46,10 @@ test('hunt form filters profiles and restores custom odds when changing games',a
   assert.doesNotMatch(method.options,/DA/);
   assert.equal(odds.value,'8192');
   assert.equal(odds.readOnly,false);
+  game.value='Pearl';game.change();
+  method.value='poke_radar';method.change();
+  assert.match($('#h-rule').textContent,/40/);
+  assert.equal(odds.readOnly,true);
 });
 
 test('sidebar can open and collapse with an accessible persistent toggle',()=>{

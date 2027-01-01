@@ -6,14 +6,18 @@ BASE = 1 / 4096
 
 
 def valid_chains(game, chains, counts):
-    if game not in GAMES or not isinstance(chains, dict):
+    return game in GAMES and valid_breaks(chains, counts, require_charm=True)
+
+
+def valid_breaks(chains, counts, require_charm=False):
+    if not isinstance(chains, dict):
         return False
     if counts["0"] == 0 and len(counts) > 1 and "0" not in chains:
         counts.pop("0")
     if chains.keys() != counts.keys():
         return False
     for key, config in chains.items():
-        if not isinstance(config, dict) or type(config.get("charm")) is not bool:
+        if not isinstance(config, dict) or (require_charm and type(config.get("charm")) is not bool):
             return False
         ends = config.get("breaks")
         if not isinstance(ends, list) or any(type(n) is not int or not 0 < n <= counts[key] for n in ends):
