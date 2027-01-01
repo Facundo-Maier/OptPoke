@@ -19,6 +19,11 @@ def get_hunt(db: sqlite3.Connection, hunt_id: int) -> dict | None:
     return dict(row) if row else None
 
 
+def delete_hunt(db: sqlite3.Connection, hunt_id: int) -> bool:
+    """Las claves foráneas eliminan las phases e instancias asociadas."""
+    return db.execute("DELETE FROM hunts WHERE id=?", (hunt_id,)).rowcount == 1
+
+
 def instances(db, hunt_id):
     return [dict(row) for row in db.execute(
         """SELECT i.*, s.name FROM hunt_instances i JOIN game_saves s ON s.id=i.save_id

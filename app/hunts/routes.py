@@ -51,6 +51,14 @@ def create_hunt(data: HuntNew):
         raise _http_error(exc) from exc
 
 
+@router.delete("/api/hunts/{hunt_id}")
+def delete_hunt(hunt_id: int):
+    try:
+        return service.delete_hunt(hunt_id)
+    except service.HuntError as exc:
+        raise _http_error(exc) from exc
+
+
 class InstanceNew(BaseModel):
     save_id: int = Field(gt=0)
     assign_history: bool = False
