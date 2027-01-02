@@ -31,6 +31,10 @@ Las tareas antiguas no se acreditan retroactivamente al actualizar la aplicació
 
 ## Cacerías
 
+**Poké Radar (Diamond, Pearl y Platinum)**. Sumá un intento por encuentro de la cadena hasta 40. Cada encuentro incluye los parches que aparecen al terminar. Al llegar a 40 el contador pasa a mostrar los usos adicionales del radar desde cero. Sumá uno por cada recarga usada, sin contar cada parche por separado. Si se corta la cadena, elegí **Reiniciar cadena**. Se conserva el historial. Al editar intentos usá el total de encuentros y usos de esa partida, incluidas cadenas anteriores.
+
+La estimación cuenta los parches brillantes de los cuatro anillos sin bonus de captura. Puede variar si aparecen menos parches o capturás al Pokémon. No incluye shinies aleatorios en hierba normal.
+
 Si creaste una cacería por error, abrí su tarjeta y elegí **Eliminar cacería**. Al confirmar, se eliminan los intentos, las cadenas y las phases de toda la cacería. Las partidas y sus demás cacerías se conservan.
 
 En **Configuración → Tecla para sumar un intento**, hacé clic en la tecla actual y pulsá la que prefieras. Se guarda en ese navegador. Con varias cacerías activas abiertas, elegí **Usar teclado** en la tarjeta correspondiente. Cada pulsación suma una vez a la partida seleccionada mientras estés en Cacerías.

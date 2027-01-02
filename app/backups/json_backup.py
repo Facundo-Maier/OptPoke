@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-from ..hunts import sos
+from ..hunts import radar, sos
 
 from ..storage.catalog_seed import seed_locked_shinies
 from ..storage.connection import connect
@@ -18,7 +18,7 @@ WRITABLE = {
     "goals": {"id", "form_key", "shiny", "target", "in_home", "obtainability", "ot_exception", "pending_evolution", "manual_home", "own_ot_obtainability"},
     "bank_tasks": {"id", "game", "pokemon", "form_name", "comments", "shiny", "ot_exception", "required", "caught", "in_home", "source_row", "goal_id", "save_id", "ot_origin", "synced_home", "imported_home_floor"},
     "bank_game_status": {"game", "started", "prepared"},
-    "hunts": {"id", "pokemon", "game", "method", "probability", "seconds_per_attempt", "attempts", "status", "shiny_found", "unknown_phases", "source", "created_at", "sos_chains"},
+    "hunts": {"id", "pokemon", "game", "method", "probability", "seconds_per_attempt", "attempts", "status", "shiny_found", "unknown_phases", "source", "created_at", "sos_chains", "radar_chains"},
     "hunt_phases": {"id", "hunt_id", "at_attempt", "note", "recorded_at", "attempts_by_save", "species"},
     "hunt_instances": {"hunt_id", "save_id", "attempts", "probability"},
     "games": {"name", "available", "shiny_charm"},
@@ -61,6 +61,7 @@ def restore_backup_data(data: dict[str, list[dict]]) -> dict:
             # Additive fields are optional in older version-1 backups.
             if tab == "hunts":
                 item.setdefault("sos_chains", None)
+                item.setdefault("radar_chains", None)
             if tab == "hunt_phases":
                 item.setdefault("recorded_at", None)
                 item.setdefault("attempts_by_save", None)
@@ -114,15 +115,19 @@ def restore_backup_data(data: dict[str, list[dict]]) -> dict:
                          HAVING SUM(i.attempts)>h.attempts OR MAX(s.game<>h.game)
                             OR MAX(typeof(i.attempts)<>'integer')""").fetchone():
             raise InvalidBackup("Partidas o intentos incompatibles con la cacería")
-        for hunt in db.execute("SELECT * FROM hunts WHERE sos_chains IS NOT NULL"):
+        for hunt in db.execute("SELECT * FROM hunts WHERE sos_chains IS NOT NULL OR radar_chains IS NOT NULL"):
             counts = {str(row["save_id"]): row["attempts"] for row in db.execute(
                 "SELECT save_id, attempts FROM hunt_instances WHERE hunt_id=?", (hunt["id"],))}
             counts["0"] = hunt["attempts"] - sum(counts.values())
             try:
-                chains = json.loads(hunt["sos_chains"])
+                chains = json.loads(hunt["sos_chains"] or hunt["radar_chains"])
             except (TypeError, ValueError) as exc:
-                raise InvalidBackup("Cadena SOS inválida") from exc
-            if not sos.valid_chains(hunt["game"], chains, counts):
+                raise InvalidBackup("Cadena inválida") from exc
+            if hunt["radar_chains"] is not None:
+                if (hunt["sos_chains"] is not None or hunt["game"] not in radar.GAMES
+                        or not sos.valid_breaks(chains, counts)):
+                    raise InvalidBackup("Cadena de Poké Radar inválida")
+            elif not sos.valid_chains(hunt["game"], chains, counts):
                 raise InvalidBackup("Cadena SOS incompatible con la cacería")
         # Older backups predate curated locks; preserve user choices when seeding.
         seed_locked_shinies(db)
