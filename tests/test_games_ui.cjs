@@ -17,6 +17,10 @@ test('game icons use the local cache, including Suicune for Crystal',()=>{
   assert.equal(context.gameIcon('Esmeralda'),context.gameIcon('Emerald'));
   assert.match(js,/class="bank-game-title">\$\{gameIcon\(game\)\}/);
   assert.equal(context.gameIcon('Unknown'),'');
+  for(const [game,id] of Object.entries({
+    'Omega Ruby':10078,'Alpha Sapphire':10077,'Ultra Sun':10155,'Ultra Moon':10156,
+    'Brilliant Diamond':10245,'Shining Pearl':10246,Ruby:383,Sapphire:382,Diamond:483,Pearl:484,
+  }))assert.ok(context.gameIcon(game).includes(id+'.png'),game);
   for(const game of vm.runInNewContext('[...gameIcons.keys()]',context)){
     for(const [,file] of context.gameIcon(game).matchAll(/src="([^"]+)"/g)){
       const url=new URL(file,'http://localhost');

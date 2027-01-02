@@ -236,9 +236,9 @@ const gameIcons=new Map(Object.entries({
   Ruby:383,Sapphire:382,Emerald:384,FireRed:6,LeafGreen:3,
   Colosseum:196,'XD: Gale of Darkness':249,Diamond:483,Pearl:484,Platinum:487,
   HeartGold:250,SoulSilver:249,Black:643,White:644,'Black 2':10022,'White 2':10023,
-  X:716,Y:717,'Omega Ruby':383,'Alpha Sapphire':382,Sun:791,Moon:792,
-  'Ultra Sun':800,'Ultra Moon':800,"Let's Go Pikachu":25,"Let's Go Eevee":133,
-  Sword:888,Shield:889,'Brilliant Diamond':483,'Shining Pearl':484,
+  X:716,Y:717,'Omega Ruby':10078,'Alpha Sapphire':10077,Sun:791,Moon:792,
+  'Ultra Sun':10155,'Ultra Moon':10156,"Let's Go Pikachu":25,"Let's Go Eevee":133,
+  Sword:888,Shield:889,'Brilliant Diamond':10245,'Shining Pearl':10246,
   'Legends: Arceus':493,Scarlet:1007,Violet:1008,'Legends: Z-A':718,
 }));
 // Imported Bank tasks may use Spanish titles instead of catalog names.
