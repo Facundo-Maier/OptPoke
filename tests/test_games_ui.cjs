@@ -9,6 +9,20 @@ const js=fs.readFileSync(path.join(root,'static/app.js'),'utf8');
 const html=fs.readFileSync(path.join(root,'static/index.html'),'utf8');
 const css=fs.readFileSync(path.join(root,'static/styles.css'),'utf8');
 
+test('game icons use the local cache, including Suicune for Crystal',()=>{
+  const context={};
+  vm.runInNewContext(js.slice(js.indexOf('const gameIcons='),js.indexOf('async function renderGames')),context);
+  assert.match(context.gameIcon('Crystal'),/245\.png/);
+  assert.equal(context.gameIcon('Unknown'),'');
+  for(const game of vm.runInNewContext('[...gameIcons.keys()]',context)){
+    for(const [,file] of context.gameIcon(game).matchAll(/src="([^"]+)"/g)){
+      const url=new URL(file,'http://localhost');
+      assert.equal(url.pathname,'/api/sprites/image');
+      assert.match(url.searchParams.get('url'),/\/sprites\/pokemon\/\d+\.png$/);
+    }
+  }
+});
+
 test('hunt form filters profiles and restores custom odds when changing games',async()=>{
   const elements=new Map();
   function $(id){

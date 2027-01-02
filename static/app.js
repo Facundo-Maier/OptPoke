@@ -230,6 +230,26 @@ function openGoal(goal){
 }
 
 
+// Fixed species, using the same offline cache as the Dex.
+const gameIcons=new Map(Object.entries({
+  Red:6,Blue:9,Yellow:25,Gold:250,Silver:249,Crystal:245,
+  Ruby:383,Sapphire:382,Emerald:384,FireRed:6,LeafGreen:3,
+  Colosseum:196,'XD: Gale of Darkness':249,Diamond:483,Pearl:484,Platinum:487,
+  HeartGold:250,SoulSilver:249,Black:643,White:644,'Black 2':10022,'White 2':10023,
+  X:716,Y:717,'Omega Ruby':383,'Alpha Sapphire':382,Sun:791,Moon:792,
+  'Ultra Sun':800,'Ultra Moon':800,"Let's Go Pikachu":25,"Let's Go Eevee":133,
+  Sword:888,Shield:889,'Brilliant Diamond':483,'Shining Pearl':484,
+  'Legends: Arceus':493,Scarlet:1007,Violet:1008,'Legends: Z-A':718,
+}));
+function gameIcon(game){
+  const id=gameIcons.get(game);
+  if(!id)return '';
+  return (game==='Colosseum'?[id,197]:[id]).map(n=>{
+    const url='https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/'+n+'.png';
+    return `<img loading="lazy" src="/api/sprites/image?url=${encodeURIComponent(url)}" width="44" height="44" alt="">`;
+  }).join('');
+}
+
 async function renderGames(){
   const [games,result]=await Promise.all([request('/api/games'),request('/api/game-saves')]);
   const saves=result.items;
@@ -244,7 +264,7 @@ async function renderGames(){
     const shown=games.filter(g=>(!state.gamesOnlyActive||g.available)&&g.name.toLocaleLowerCase().includes(query));
     holder.innerHTML=shown.length?shown.map(g=>{
       const own=saves.filter(p=>p.game===g.name);
-      return `<section class="game-profile-card"><div class="game-profile-head"><strong class="game-title">${html(g.name)}</strong>
+      return `<section class="game-profile-card"><div class="game-profile-head"><strong class="game-title">${gameIcon(g.name)}${html(g.name)}</strong>
         <label class="switch"><input class="game-available" data-game="${html(g.name)}" type="checkbox" ${g.available?'checked':''}> Disponible</label></div>
         <div class="game-profile-list">${own.map(p=>`<div class="game-save-row"><span class="game-name">${html(p.name)} ${p.shiny_charm?'<span class="tag green">Charm</span>':''}</span>
           <button class="btn btn-small save-edit" data-id="${p.id}" type="button">Editar</button></div>`).join('')}</div>
