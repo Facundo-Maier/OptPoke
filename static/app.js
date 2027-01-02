@@ -385,7 +385,18 @@ function openBankSaveAssignment(unassigned){
   });
 }
 
-const foldedCards=new Set();
+const foldedCards=loadFoldedCards();
+function loadFoldedCards(){
+  try{
+    const keys=JSON.parse(localStorage.getItem('optpoke.foldedCards'));
+    if(Array.isArray(keys))return new Set(keys.filter(key=>typeof key==='string'));
+  }catch{} // Storage may be disabled or contain invalid JSON.
+  return new Set();
+}
+function saveFoldedCards(){
+  try{localStorage.setItem('optpoke.foldedCards',JSON.stringify([...foldedCards]));}
+  catch{} // Folding still works in memory.
+}
 function setupCardFolding(root){
   const cards=Array.from(root.querySelectorAll('[data-fold]'));
   if(!cards.length)return;
@@ -414,6 +425,7 @@ function setupCardFolding(root){
     setFolded(foldedCards.has(card.dataset.fold));
     button.addEventListener('click',()=>{
       setFolded(!foldedCards.has(card.dataset.fold));
+      saveFoldedCards();
       syncLabel();
     });
     return setFolded;
@@ -421,6 +433,7 @@ function setupCardFolding(root){
   all.addEventListener('click',()=>{
     const fold=cards.some(card=>!foldedCards.has(card.dataset.fold));
     controls.forEach(setFolded=>setFolded(fold));
+    saveFoldedCards();
     syncLabel();
   });
   syncLabel();
@@ -657,6 +670,7 @@ async function deleteHunt(hunt,card,button){
     await request('/api/hunts/'+hunt.id,{method:'DELETE'});
     huntSelections.delete(hunt.id);
     foldedCards.delete(card.dataset.fold);
+    saveFoldedCards();
     if(keyboardHuntId===hunt.id)keyboardHuntId=null;
     if(state.page==='hunts')await renderHunts();
     toast('Cacería eliminada');
