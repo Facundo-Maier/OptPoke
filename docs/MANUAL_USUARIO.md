@@ -31,6 +31,8 @@ Las tareas antiguas no se acreditan retroactivamente al actualizar la aplicació
 
 ## Cacerías
 
+**Cría con DVs (Gold, Silver y Crystal)**. Contá un intento por huevo. Elegí el progenitor con Defensa 10 y Especial 2 o 10, aunque no sea shiny. Con Ditto los DVs siempre vienen de Ditto (1/64 si cumple esos requisitos). Sin Ditto, elegí la proporción de hembras de la especie que nace. La cría hereda del progenitor de sexo opuesto. En una especie 50/50 la probabilidad es 1/128. En una especie con 12,5 % de hembras, solo la madre puede transmitir los DVs que dan un shiny. La app no verifica la compatibilidad de los padres ni la proporción de cada especie.
+
 **Poké Radar (Diamond, Pearl y Platinum)**. Sumá un intento por encuentro de la cadena hasta 40. Cada encuentro incluye los parches que aparecen al terminar. Al llegar a 40 el contador pasa a mostrar los usos adicionales del radar desde cero. Sumá uno por cada recarga usada, sin contar cada parche por separado. Si se corta la cadena, elegí **Reiniciar cadena**. Se conserva el historial. Al editar intentos usá el total de encuentros y usos de esa partida, incluidas cadenas anteriores.
 
 La estimación cuenta los parches brillantes de los cuatro anillos sin bonus de captura. Puede variar si aparecen menos parches o capturás al Pokémon. No incluye shinies aleatorios en hierba normal.

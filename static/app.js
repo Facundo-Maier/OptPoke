@@ -759,7 +759,8 @@ async function renderHunts(){
         odds.textContent=`Probabilidad acumulada · ${percent(row.cumulative)} · Cadena: ${row.chain} · Próximo aliado: ≈ 1/${nf.format(Math.round(1/row.next_probability))} (${row.next_rolls} tiradas)`;
         card.querySelector('[data-action="reset-chain"]').disabled=row.chain===0;
       }else{
-        odds.textContent=`Probabilidad acumulada · ${percent(row.cumulative)} · 1 / ${row.probability?nf.format(Math.round(1/row.probability)):'?'}`;
+        const rate=hunt.dv_cross?nf.format(1/row.probability)+' por huevo':row.probability?nf.format(Math.round(1/row.probability)):'?';
+        odds.textContent=`Probabilidad acumulada · ${percent(row.cumulative)} · 1 / ${rate}`;
       }
     }
     selector.addEventListener('change',showInstance);
@@ -835,6 +836,7 @@ async function createHuntModal(){
     <div class="field full"><label for="h-profile">Partida (opcional)</label><select id="h-profile" class="control"><option value="">Sin partida asignada</option></select></div>
     <div class="field full hidden" id="h-settings">
       <label id="h-charm-label"><input type="checkbox" id="h-charm"> Shiny Charm</label>
+      <div id="h-cross-field" class="hidden"><label for="h-cross">Progenitor con los DVs y proporción de la especie de la cría</label><select class="control" id="h-cross"></select></div>
       <small id="h-rule"></small>
     </div>
     <div class="field"><label>Probabilidad: 1 entre…</label><input id="h-denom" class="control" type="number" min="1" step="any" value="4096" required></div>
@@ -845,9 +847,13 @@ async function createHuntModal(){
   let methods=[],customOdds=denominator.value;
   function updateOdds(){
     const rule=methods.find(item=>item.key===method.value);
-    const preset=Boolean(rule?.denominator);
-    $('#h-charm-label').classList.toggle('hidden',method.value==='poke_radar');
-    $('#h-rule').textContent=method.value==='poke_radar'
+    const crosses=rule?.crosses;
+    const preset=Boolean(rule?.denominator||crosses);
+    $('#h-cross-field').classList.toggle('hidden',!crosses);
+    $('#h-charm-label').classList.toggle('hidden',Boolean(crosses)||method.value==='poke_radar');
+    $('#h-rule').textContent=crosses
+      ?'Contá un intento por huevo. El progenitor elegido debe tener Defensa 10 y Especial 2 o 10. Si usás Ditto, siempre hereda de Ditto. Con padre portador y 12,5 % de hembras no hay posibilidad de shiny.'
+      :method.value==='poke_radar'
       ?'Sumá un encuentro hasta llegar a 40. Después sumá cada uso del radar. La probabilidad inicial supone 4 parches sin bonus de captura.'
       :method.value==='sos'
       ?'Contá solo aliados que aparecen. La probabilidad inicial mejora en los aliados 11, 21 y 31.'+
@@ -859,10 +865,15 @@ async function createHuntModal(){
     const save=profiles.items.find(item=>String(item.id)===profile.value);
     charm.disabled=Boolean(save);
     if(save)charm.checked=Boolean(save.shiny_charm);
-    denominator.value=preset?Math.round(charm.checked?rule.charm_denominator:rule.denominator):customOdds;
+    if(crosses){
+      const cross=crosses.find(item=>item.key===$('#h-cross').value)||crosses[0];
+      denominator.value=Number(cross.denominator.toFixed(2));
+    }else denominator.value=preset?Math.round(charm.checked?rule.charm_denominator:rule.denominator):customOdds;
   }
   game.addEventListener('change',()=>{
     methods=catalog.find(item=>item.game===game.value)?.methods||[];
+    $('#h-cross').innerHTML=(methods.find(item=>item.crosses)?.crosses||[])
+      .map(item=>`<option value="${html(item.key)}">${html(item.name)}</option>`).join('');
     method.innerHTML=methods.map(item=>`<option value="${html(item.key)}">${html(item.name)}</option>`).join('');
     method.disabled=!methods.length;
     profile.innerHTML='<option value="">Sin partida asignada</option>'+profiles.items
@@ -872,7 +883,7 @@ async function createHuntModal(){
     updateOdds();
   });
   denominator.addEventListener('input',()=>{customOdds=denominator.value;});
-  for(const control of [method,profile,charm])control.addEventListener('change',updateOdds);
+  for(const control of [method,profile,charm,$('#h-cross')])control.addEventListener('change',updateOdds);
   $('#cancel-hunt').addEventListener('click',closeModal);
   $('#hunt-form').addEventListener('submit',async e=>{
     e.preventDefault();
@@ -882,7 +893,8 @@ async function createHuntModal(){
       data.method=$('#h-label').value;
       data.probability=1/Number(denominator.value);
     }else{
-      data.shiny_charm=charm.checked;
+      if(method.value==='dv_breeding')data.dv_cross=$('#h-cross').value;
+      else data.shiny_charm=charm.checked;
     }
     try{
       await request('/api/hunts',{method:'POST',body:JSON.stringify(data)});
@@ -893,11 +905,11 @@ async function createHuntModal(){
 function editHuntModal(hunt){
   modal('Editar · '+hunt.pokemon,`<form id="hunt-edit"><div class="form-grid"><div class="field"><label>Intentos · ${html(hunt.name)}</label><input class="control" id="he-count" type="number" min="0" value="${hunt.attempts}" required></div><div class="field"><label>Probabilidad: 1 entre…</label><input id="he-odds" class="control" type="number" min="1" step="any" value="${1/hunt.probability}" required></div><div class="field full"><label>Segundos por intento</label><input id="he-seconds" class="control" type="number" step="any" min="0.01" value="${hunt.seconds_per_attempt||''}" placeholder="Sin especificar"></div></div><div class="form-actions"><button class="btn btn-primary" type="submit">Guardar</button></div></form>`);
   $('#he-count').disabled=hunt.status!=='active';
-  if(hunt.sos_chains||hunt.radar_chains)$('#he-odds').closest('.field').remove();
+  if(hunt.sos_chains||hunt.radar_chains||hunt.dv_cross)$('#he-odds').closest('.field').remove();
   $('#hunt-edit').addEventListener('submit',async e=>{e.preventDefault();try{
     const data={save_id:hunt.save_id};
     if(hunt.status==='active')data.attempts=Number($('#he-count').value);
-    if(!hunt.sos_chains&&!hunt.radar_chains)data.probability=1/Number($('#he-odds').value);
+    if(!hunt.sos_chains&&!hunt.radar_chains&&!hunt.dv_cross)data.probability=1/Number($('#he-odds').value);
     if($('#he-seconds').value)data.seconds_per_attempt=Number($('#he-seconds').value);
     await patch('/api/hunts/'+hunt.id,data);closeModal();await renderHunts();}catch(err){toast(err.message)}
   });

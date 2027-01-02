@@ -36,6 +36,7 @@ class HuntNew(BaseModel):
     game: str = Field(default="", max_length=100)
     method: str = Field(default="", max_length=100)
     method_key: str | None = None
+    dv_cross: str | None = None
     save_id: int | None = Field(default=None, gt=0)
     shiny_charm: bool = False
     probability: float | None = Field(default=None, gt=0, le=1)

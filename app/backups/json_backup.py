@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 from ..hunts import radar, sos
+from ..hunts.methods import DV_CROSSES, DV_GAMES
 
 from ..storage.catalog_seed import seed_locked_shinies
 from ..storage.connection import connect
@@ -18,7 +19,7 @@ WRITABLE = {
     "goals": {"id", "form_key", "shiny", "target", "in_home", "obtainability", "ot_exception", "pending_evolution", "manual_home", "own_ot_obtainability"},
     "bank_tasks": {"id", "game", "pokemon", "form_name", "comments", "shiny", "ot_exception", "required", "caught", "in_home", "source_row", "goal_id", "save_id", "ot_origin", "synced_home", "imported_home_floor"},
     "bank_game_status": {"game", "started", "prepared"},
-    "hunts": {"id", "pokemon", "game", "method", "probability", "seconds_per_attempt", "attempts", "status", "shiny_found", "unknown_phases", "source", "created_at", "sos_chains", "radar_chains"},
+    "hunts": {"id", "pokemon", "game", "method", "probability", "seconds_per_attempt", "attempts", "status", "shiny_found", "unknown_phases", "source", "created_at", "sos_chains", "radar_chains", "dv_cross"},
     "hunt_phases": {"id", "hunt_id", "at_attempt", "note", "recorded_at", "attempts_by_save", "species"},
     "hunt_instances": {"hunt_id", "save_id", "attempts", "probability"},
     "games": {"name", "available", "shiny_charm"},
@@ -62,6 +63,13 @@ def restore_backup_data(data: dict[str, list[dict]]) -> dict:
             if tab == "hunts":
                 item.setdefault("sos_chains", None)
                 item.setdefault("radar_chains", None)
+                cross = item.setdefault("dv_cross", None)
+                if cross is not None and (
+                    not isinstance(cross, str) or cross not in DV_CROSSES
+                    or item.get("game") not in DV_GAMES
+                    or item.get("probability") != DV_CROSSES[cross][1] / 512
+                ):
+                    raise InvalidBackup("Cruce de DVs inválido")
             if tab == "hunt_phases":
                 item.setdefault("recorded_at", None)
                 item.setdefault("attempts_by_save", None)

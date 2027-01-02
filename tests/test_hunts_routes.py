@@ -1,5 +1,7 @@
 """Contratos HTTP que deben conservarse al extraer el módulo de cacerías."""
 
+from math import isclose
+
 
 def test_delete_hunt_preserves_shared_saves_and_other_history(client):
     client.patch("/api/games/Sword", json={"available": True})
@@ -145,11 +147,26 @@ def test_phase_probability_resets_without_changing_global_and_reads_old_logs(cli
     assert abs(current["phase_cumulative"] - .19) < 1e-12
 
 
+def test_dv_breeding(client):
+    data = {"pokemon": "Pichu", "game": "Crystal", "method_key": "dv_breeding", "shiny_charm": True}
+    assert client.post("/api/hunts", json=data).status_code == 422
+    for cross, eligible in (("ditto", 8), ("equal", 4), ("female_25", 6), ("male_25", 2)):
+        hunt = client.post("/api/hunts", json=dict(data, dv_cross=cross)).json()
+        assert hunt["probability"] == eligible / 512
+        url = f"/api/hunts/{hunt['id']}"
+        assert client.patch(url, json={"probability": .1}).status_code == 422
+        assert isclose(client.patch(url, json={"delta": 1}).json()["cumulative"], eligible / 512)
+    backup = client.get("/api/backup").json()
+    assert client.post("/api/backup", json=backup).status_code == 200
+    assert {h["dv_cross"] for h in client.get("/api/hunts").json()} == {
+        "ditto", "equal", "female_25", "male_25"}
+
+
 def test_methods_by_game_and_custom_hunts(client):
     catalog = client.get("/api/hunts/methods").json()
     keys = {row["game"]: [m["key"] for m in row["methods"]] for row in catalog}
     assert keys["Sword"] == keys["Shield"] == ["custom", "dynamax_adventures"]
-    assert keys["Crystal"] == ["custom"]
+    assert keys["Crystal"] == ["custom", "dv_breeding"]
     data = {"pokemon": "Celebi", "game": "Crystal", "method_key": "dynamax_adventures"}
     assert client.post("/api/hunts", json=data).status_code == 422
     data.update(method_key="custom", method="Resets", probability=1/8192)
