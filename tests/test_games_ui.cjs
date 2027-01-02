@@ -9,6 +9,27 @@ const js=fs.readFileSync(path.join(root,'static/app.js'),'utf8');
 const html=fs.readFileSync(path.join(root,'static/index.html'),'utf8');
 const css=fs.readFileSync(path.join(root,'static/styles.css'),'utf8');
 
+test('game icons use the local cache, including Suicune for Crystal',()=>{
+  const context={};
+  vm.runInNewContext(js.slice(js.indexOf('const gameIcons='),js.indexOf('async function renderGames')),context);
+  assert.match(context.gameIcon('Crystal'),/245\.png/);
+  assert.equal(context.gameIcon('Pokémon Cristal'),context.gameIcon('Crystal'));
+  assert.equal(context.gameIcon('Esmeralda'),context.gameIcon('Emerald'));
+  assert.match(js,/class="bank-game-title">\$\{gameIcon\(game\)\}/);
+  assert.equal(context.gameIcon('Unknown'),'');
+  for(const [game,id] of Object.entries({
+    'Omega Ruby':10078,'Alpha Sapphire':10077,'Ultra Sun':10155,'Ultra Moon':10156,
+    'Brilliant Diamond':10245,'Shining Pearl':10246,Ruby:383,Sapphire:382,Diamond:483,Pearl:484,
+  }))assert.ok(context.gameIcon(game).includes(id+'.png'),game);
+  for(const game of vm.runInNewContext('[...gameIcons.keys()]',context)){
+    for(const [,file] of context.gameIcon(game).matchAll(/src="([^"]+)"/g)){
+      const url=new URL(file,'http://localhost');
+      assert.equal(url.pathname,'/api/sprites/image');
+      assert.match(url.searchParams.get('url'),/\/sprites\/pokemon\/\d+\.png$/);
+    }
+  }
+});
+
 test('hunt form filters profiles and restores custom odds when changing games',async()=>{
   const elements=new Map();
   function $(id){
@@ -25,7 +46,8 @@ test('hunt form filters profiles and restores custom odds when changing games',a
   const custom={key:'custom',name:'Personalizado'};
   const catalog=[
     {game:'Sword',methods:[custom,{key:'da',name:'DA',denominator:300,charm_denominator:100}]},
-    {game:'Crystal',methods:[custom]},
+    {game:'Crystal',methods:[custom,{key:'dv_breeding',name:'Cría con DVs',crosses:[
+      {key:'ditto',name:'Ditto',denominator:64},{key:'equal',name:'50/50',denominator:128}]}]},
     {game:'Pearl',methods:[custom,{key:'poke_radar',name:'Poké Radar',denominator:3139,charm_denominator:3139}]},
   ];
   const items=[{id:1,game:'Sword',name:'Alpha',shiny_charm:1},
@@ -46,6 +68,10 @@ test('hunt form filters profiles and restores custom odds when changing games',a
   assert.doesNotMatch(method.options,/DA/);
   assert.equal(odds.value,'8192');
   assert.equal(odds.readOnly,false);
+  method.value='dv_breeding';method.change();
+  assert.equal(odds.value,64);
+  $('#h-cross').value='equal';$('#h-cross').change();
+  assert.equal(odds.value,128);
   game.value='Pearl';game.change();
   method.value='poke_radar';method.change();
   assert.match($('#h-rule').textContent,/40/);

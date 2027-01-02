@@ -5,7 +5,7 @@ import json
 from math import expm1, prod
 
 from . import radar, repository, sos
-from .methods import methods_for_game
+from .methods import DV_CROSSES, dv_name, methods_for_game
 from ..games import repository as games
 from .probability import cumulative_probability
 from ..storage.connection import connect
@@ -106,7 +106,8 @@ def list_hunts() -> list[dict]:
 
 def create_hunt(pokemon: str, game: str, method: str, probability: float | None,
                 seconds_per_attempt: float | None, method_key: str | None = None,
-                save_id: int | None = None, shiny_charm: bool = False) -> dict:
+                save_id: int | None = None, shiny_charm: bool = False,
+                dv_cross: str | None = None) -> dict:
     """Fijar la tasa inicial y admitir altas antiguas con método de texto libre."""
     game = game.strip()
     method = method.strip()
@@ -126,12 +127,19 @@ def create_hunt(pokemon: str, game: str, method: str, probability: float | None,
                 raise InvalidHuntChange("Método incompatible con el juego")
             if method_key == "custom":
                 method = method or rule["name"]
+            elif method_key == "dv_breeding":
+                if dv_cross not in DV_CROSSES:
+                    raise InvalidHuntChange("Elegí un cruce de DVs compatible")
+                method = dv_name(dv_cross)
+                probability = DV_CROSSES[dv_cross][1] / 512
             else:
                 method = rule["name"]
                 probability = 1 / rule["charm_denominator" if shiny_charm else "denominator"]
         if probability is None:
             raise InvalidHuntChange("Indicá la probabilidad por intento")
         hunt = repository.create_hunt(db, pokemon.strip(), game, method, probability, seconds_per_attempt)
+        if method_key == "dv_breeding":
+            hunt = repository.update_hunt(db, hunt["id"], {"dv_cross": dv_cross})
         if method_key == "poke_radar":
             chains = {str(save_id or 0): {"breaks": []}}
             hunt = repository.update_hunt(db, hunt["id"], {"radar_chains": json.dumps(chains)})
@@ -214,6 +222,8 @@ def update_hunt(hunt_id: int, values: dict) -> dict:
             raise InvalidHuntChange("Activá la cacería para reiniciar la cadena")
         if reset and (not old[chain_field] or delta or "attempts" in values):
             raise InvalidHuntChange("El reinicio requiere una cadena sin cambios de intentos")
+        if old["dv_cross"] and "probability" in values:
+            raise InvalidHuntChange("La probabilidad depende del cruce de DVs")
         if old[chain_field] and "probability" in values:
             raise InvalidHuntChange("La probabilidad depende de la cadena")
         if "attempts" in values and delta:

@@ -230,6 +230,39 @@ function openGoal(goal){
 }
 
 
+// Fixed species, using the same offline cache as the Dex.
+const gameIcons=new Map(Object.entries({
+  Red:6,Blue:9,Yellow:25,Gold:250,Silver:249,Crystal:245,
+  Ruby:383,Sapphire:382,Emerald:384,FireRed:6,LeafGreen:3,
+  Colosseum:196,'XD: Gale of Darkness':249,Diamond:483,Pearl:484,Platinum:487,
+  HeartGold:250,SoulSilver:249,Black:643,White:644,'Black 2':10022,'White 2':10023,
+  X:716,Y:717,'Omega Ruby':10078,'Alpha Sapphire':10077,Sun:791,Moon:792,
+  'Ultra Sun':10155,'Ultra Moon':10156,"Let's Go Pikachu":25,"Let's Go Eevee":133,
+  Sword:888,Shield:889,'Brilliant Diamond':10245,'Shining Pearl':10246,
+  'Legends: Arceus':493,Scarlet:1007,Violet:1008,'Legends: Z-A':718,
+}));
+// Imported Bank tasks may use Spanish titles instead of catalog names.
+const bankTitles=new Map(Object.entries({
+  Rojo:'Red',Azul:'Blue',Amarillo:'Yellow',Oro:'Gold',Plata:'Silver',Cristal:'Crystal',
+  Rubí:'Ruby',Zafiro:'Sapphire',Esmeralda:'Emerald','Rojo Fuego':'FireRed','Verde Hoja':'LeafGreen',
+  Diamante:'Diamond',Perla:'Pearl',Platino:'Platinum','Oro HeartGold':'HeartGold','Plata SoulSilver':'SoulSilver',
+  Negro:'Black',Blanco:'White','Negro 2':'Black 2','Blanco 2':'White 2',
+  'Rubí Omega':'Omega Ruby','Zafiro Alfa':'Alpha Sapphire',Sol:'Sun',Luna:'Moon',
+  Ultrasol:'Ultra Sun',Ultraluna:'Ultra Moon',Espada:'Sword',Escudo:'Shield',
+  'Diamante Brillante':'Brilliant Diamond','Perla Reluciente':'Shining Pearl',
+  Escarlata:'Scarlet',Púrpura:'Violet',XD:'XD: Gale of Darkness',
+}));
+function gameIcon(game){
+  game=game.replace(/^Pokémon\s+/i,'').trim();
+  game=bankTitles.get(game)||game;
+  const id=gameIcons.get(game);
+  if(!id)return '';
+  return (game==='Colosseum'?[id,197]:[id]).map(n=>{
+    const url='https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/'+n+'.png';
+    return `<img loading="lazy" src="/api/sprites/image?url=${encodeURIComponent(url)}" width="44" height="44" alt="">`;
+  }).join('');
+}
+
 async function renderGames(){
   const [games,result]=await Promise.all([request('/api/games'),request('/api/game-saves')]);
   const saves=result.items;
@@ -244,7 +277,7 @@ async function renderGames(){
     const shown=games.filter(g=>(!state.gamesOnlyActive||g.available)&&g.name.toLocaleLowerCase().includes(query));
     holder.innerHTML=shown.length?shown.map(g=>{
       const own=saves.filter(p=>p.game===g.name);
-      return `<section class="game-profile-card"><div class="game-profile-head"><strong class="game-title">${html(g.name)}</strong>
+      return `<section class="game-profile-card"><div class="game-profile-head"><strong class="game-title">${gameIcon(g.name)}${html(g.name)}</strong>
         <label class="switch"><input class="game-available" data-game="${html(g.name)}" type="checkbox" ${g.available?'checked':''}> Disponible</label></div>
         <div class="game-profile-list">${own.map(p=>`<div class="game-save-row"><span class="game-name">${html(p.name)} ${p.shiny_charm?'<span class="tag green">Charm</span>':''}</span>
           <button class="btn btn-small save-edit" data-id="${p.id}" type="button">Editar</button></div>`).join('')}</div>
@@ -385,7 +418,18 @@ function openBankSaveAssignment(unassigned){
   });
 }
 
-const foldedCards=new Set();
+const foldedCards=loadFoldedCards();
+function loadFoldedCards(){
+  try{
+    const keys=JSON.parse(localStorage.getItem('optpoke.foldedCards'));
+    if(Array.isArray(keys))return new Set(keys.filter(key=>typeof key==='string'));
+  }catch{} // Storage may be disabled or contain invalid JSON.
+  return new Set();
+}
+function saveFoldedCards(){
+  try{localStorage.setItem('optpoke.foldedCards',JSON.stringify([...foldedCards]));}
+  catch{} // Folding still works in memory.
+}
 function setupCardFolding(root){
   const cards=Array.from(root.querySelectorAll('[data-fold]'));
   if(!cards.length)return;
@@ -414,6 +458,7 @@ function setupCardFolding(root){
     setFolded(foldedCards.has(card.dataset.fold));
     button.addEventListener('click',()=>{
       setFolded(!foldedCards.has(card.dataset.fold));
+      saveFoldedCards();
       syncLabel();
     });
     return setFolded;
@@ -421,6 +466,7 @@ function setupCardFolding(root){
   all.addEventListener('click',()=>{
     const fold=cards.some(card=>!foldedCards.has(card.dataset.fold));
     controls.forEach(setFolded=>setFolded(fold));
+    saveFoldedCards();
     syncLabel();
   });
   syncLabel();
@@ -438,7 +484,7 @@ async function loadBankTable(){
   const groups=Object.groupBy?Object.groupBy(result.items,x=>x.game):result.items.reduce((a,x)=>((a[x.game]??=[]).push(x),a),{});
   root.innerHTML=Object.entries(groups).map(([game,items])=>{
     const status=result.games.find(x=>x.game===game);
-    return `<div class="panel" data-fold="bank-${html(game)}"><div class="panel-header"><div><h2>${html(game)} <span class="tiny">· ${items.length} tareas</span></h2><div class="tiny">Estado del juego</div></div>
+    return `<div class="panel" data-fold="bank-${html(game)}"><div class="panel-header"><div><h2 class="bank-game-title">${gameIcon(game)}${html(game)} <span class="tiny">· ${items.length} tareas</span></h2><div class="tiny">Estado del juego</div></div>
     <div class="game-checks"><label class="toggle-line"><input class="bank-flag" type="checkbox" data-game="${html(game)}" data-field="started" ${status?.started?'checked':''}> Comenzado</label><label class="toggle-line"><input class="bank-flag" type="checkbox" data-game="${html(game)}" data-field="prepared" ${status?.prepared?'checked':''}> Preparado</label></div></div>
     <div class="table-wrap"><table class="data-table"><thead><tr><th>Pokémon</th><th>Relación con Pokédex</th><th>Notas / método</th><th>Objetivo</th><th>Capturados</th><th>En HOME</th><th></th></tr></thead><tbody>
     ${items.map(t=>`<tr data-bank-id="${t.id}"><td><div class="name-strong">${html(t.pokemon)}</div><div class="row-sub">${html(t.form_name||'Forma base')} · ${t.shiny?'Shiny':'Normal'}${t.ot_origin==='own'?' · Mi OT':t.ot_origin==='other'?' · OT ajeno':' · OT sin indicar'} · ${t.save_name?html(t.save_name):'Sin partida asignada'}</div></td>
@@ -657,6 +703,7 @@ async function deleteHunt(hunt,card,button){
     await request('/api/hunts/'+hunt.id,{method:'DELETE'});
     huntSelections.delete(hunt.id);
     foldedCards.delete(card.dataset.fold);
+    saveFoldedCards();
     if(keyboardHuntId===hunt.id)keyboardHuntId=null;
     if(state.page==='hunts')await renderHunts();
     toast('Cacería eliminada');
@@ -719,13 +766,14 @@ async function renderHunts(){
         const scanning=row.chain===40;
         card.querySelector('.big-counter').textContent=scanning?nf.format(row.scans):row.chain+' / 40';
         card.querySelector('[data-total]').textContent=(scanning?'USOS DEL RADAR · CADENA 40':'ENCUENTROS')+' · '+nf.format(hunt.attempts)+' INTENTOS EN TOTAL';
-        odds.textContent=`Selección · ${percent(row.cumulative)} · ${scanning?'Próximo uso':'Próximo encuentro'} ≈ ${percent(row.next_probability)} (4 parches, sin bonus de captura)`;
+        odds.textContent=`Probabilidad acumulada · ${percent(row.cumulative)} · ${scanning?'Próximo uso':'Próximo encuentro'} ≈ ${percent(row.next_probability)} (4 parches, sin bonus de captura)`;
         card.querySelector('[data-action="reset-chain"]').disabled=!row.chain||hunt.status!=='active';
       }else if(hunt.sos_chains){
-        odds.textContent=`Selección · ${percent(row.cumulative)} · Cadena: ${row.chain} · Próximo aliado: ≈ 1/${nf.format(Math.round(1/row.next_probability))} (${row.next_rolls} tiradas)`;
+        odds.textContent=`Probabilidad acumulada · ${percent(row.cumulative)} · Cadena: ${row.chain} · Próximo aliado: ≈ 1/${nf.format(Math.round(1/row.next_probability))} (${row.next_rolls} tiradas)`;
         card.querySelector('[data-action="reset-chain"]').disabled=row.chain===0;
       }else{
-        odds.textContent=`Selección · ${percent(row.cumulative)} · 1 / ${row.probability?nf.format(Math.round(1/row.probability)):'?'}`;
+        const rate=hunt.dv_cross?nf.format(1/row.probability)+' por huevo':row.probability?nf.format(Math.round(1/row.probability)):'?';
+        odds.textContent=`Probabilidad acumulada · ${percent(row.cumulative)} · 1 / ${rate}`;
       }
     }
     selector.addEventListener('change',showInstance);
@@ -801,6 +849,7 @@ async function createHuntModal(){
     <div class="field full"><label for="h-profile">Partida (opcional)</label><select id="h-profile" class="control"><option value="">Sin partida asignada</option></select></div>
     <div class="field full hidden" id="h-settings">
       <label id="h-charm-label"><input type="checkbox" id="h-charm"> Shiny Charm</label>
+      <div id="h-cross-field" class="hidden"><label for="h-cross">Progenitor con los DVs y proporción de la especie de la cría</label><select class="control" id="h-cross"></select></div>
       <small id="h-rule"></small>
     </div>
     <div class="field"><label>Probabilidad: 1 entre…</label><input id="h-denom" class="control" type="number" min="1" step="any" value="4096" required></div>
@@ -811,9 +860,13 @@ async function createHuntModal(){
   let methods=[],customOdds=denominator.value;
   function updateOdds(){
     const rule=methods.find(item=>item.key===method.value);
-    const preset=Boolean(rule?.denominator);
-    $('#h-charm-label').classList.toggle('hidden',method.value==='poke_radar');
-    $('#h-rule').textContent=method.value==='poke_radar'
+    const crosses=rule?.crosses;
+    const preset=Boolean(rule?.denominator||crosses);
+    $('#h-cross-field').classList.toggle('hidden',!crosses);
+    $('#h-charm-label').classList.toggle('hidden',Boolean(crosses)||method.value==='poke_radar');
+    $('#h-rule').textContent=crosses
+      ?'Contá un intento por huevo. El progenitor elegido debe tener Defensa 10 y Especial 2 o 10. Si usás Ditto, siempre hereda de Ditto. Con padre portador y 12,5 % de hembras no hay posibilidad de shiny.'
+      :method.value==='poke_radar'
       ?'Sumá un encuentro hasta llegar a 40. Después sumá cada uso del radar. La probabilidad inicial supone 4 parches sin bonus de captura.'
       :method.value==='sos'
       ?'Contá solo aliados que aparecen. La probabilidad inicial mejora en los aliados 11, 21 y 31.'+
@@ -825,10 +878,15 @@ async function createHuntModal(){
     const save=profiles.items.find(item=>String(item.id)===profile.value);
     charm.disabled=Boolean(save);
     if(save)charm.checked=Boolean(save.shiny_charm);
-    denominator.value=preset?Math.round(charm.checked?rule.charm_denominator:rule.denominator):customOdds;
+    if(crosses){
+      const cross=crosses.find(item=>item.key===$('#h-cross').value)||crosses[0];
+      denominator.value=Number(cross.denominator.toFixed(2));
+    }else denominator.value=preset?Math.round(charm.checked?rule.charm_denominator:rule.denominator):customOdds;
   }
   game.addEventListener('change',()=>{
     methods=catalog.find(item=>item.game===game.value)?.methods||[];
+    $('#h-cross').innerHTML=(methods.find(item=>item.crosses)?.crosses||[])
+      .map(item=>`<option value="${html(item.key)}">${html(item.name)}</option>`).join('');
     method.innerHTML=methods.map(item=>`<option value="${html(item.key)}">${html(item.name)}</option>`).join('');
     method.disabled=!methods.length;
     profile.innerHTML='<option value="">Sin partida asignada</option>'+profiles.items
@@ -838,7 +896,7 @@ async function createHuntModal(){
     updateOdds();
   });
   denominator.addEventListener('input',()=>{customOdds=denominator.value;});
-  for(const control of [method,profile,charm])control.addEventListener('change',updateOdds);
+  for(const control of [method,profile,charm,$('#h-cross')])control.addEventListener('change',updateOdds);
   $('#cancel-hunt').addEventListener('click',closeModal);
   $('#hunt-form').addEventListener('submit',async e=>{
     e.preventDefault();
@@ -848,7 +906,8 @@ async function createHuntModal(){
       data.method=$('#h-label').value;
       data.probability=1/Number(denominator.value);
     }else{
-      data.shiny_charm=charm.checked;
+      if(method.value==='dv_breeding')data.dv_cross=$('#h-cross').value;
+      else data.shiny_charm=charm.checked;
     }
     try{
       await request('/api/hunts',{method:'POST',body:JSON.stringify(data)});
@@ -859,11 +918,11 @@ async function createHuntModal(){
 function editHuntModal(hunt){
   modal('Editar · '+hunt.pokemon,`<form id="hunt-edit"><div class="form-grid"><div class="field"><label>Intentos · ${html(hunt.name)}</label><input class="control" id="he-count" type="number" min="0" value="${hunt.attempts}" required></div><div class="field"><label>Probabilidad: 1 entre…</label><input id="he-odds" class="control" type="number" min="1" step="any" value="${1/hunt.probability}" required></div><div class="field full"><label>Segundos por intento</label><input id="he-seconds" class="control" type="number" step="any" min="0.01" value="${hunt.seconds_per_attempt||''}" placeholder="Sin especificar"></div></div><div class="form-actions"><button class="btn btn-primary" type="submit">Guardar</button></div></form>`);
   $('#he-count').disabled=hunt.status!=='active';
-  if(hunt.sos_chains||hunt.radar_chains)$('#he-odds').closest('.field').remove();
+  if(hunt.sos_chains||hunt.radar_chains||hunt.dv_cross)$('#he-odds').closest('.field').remove();
   $('#hunt-edit').addEventListener('submit',async e=>{e.preventDefault();try{
     const data={save_id:hunt.save_id};
     if(hunt.status==='active')data.attempts=Number($('#he-count').value);
-    if(!hunt.sos_chains&&!hunt.radar_chains)data.probability=1/Number($('#he-odds').value);
+    if(!hunt.sos_chains&&!hunt.radar_chains&&!hunt.dv_cross)data.probability=1/Number($('#he-odds').value);
     if($('#he-seconds').value)data.seconds_per_attempt=Number($('#he-seconds').value);
     await patch('/api/hunts/'+hunt.id,data);closeModal();await renderHunts();}catch(err){toast(err.message)}
   });

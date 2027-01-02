@@ -33,6 +33,8 @@ def initialize() -> None:
             db.execute("ALTER TABLE hunts ADD COLUMN sos_chains TEXT")
         if not any(row["name"] == "radar_chains" for row in db.execute("PRAGMA table_info(hunts)")):
             db.execute("ALTER TABLE hunts ADD COLUMN radar_chains TEXT")
+        if not any(row["name"] == "dv_cross" for row in db.execute("PRAGMA table_info(hunts)")):
+            db.execute("ALTER TABLE hunts ADD COLUMN dv_cross TEXT")
         phase_fields = {row["name"] for row in db.execute("PRAGMA table_info(hunt_phases)")}
         for column in ("recorded_at", "attempts_by_save"):
             if column not in phase_fields:

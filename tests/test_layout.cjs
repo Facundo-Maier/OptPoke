@@ -7,7 +7,8 @@ const src = name => readFileSync(join(__dirname,'../static',name),'utf8');
 
 test('folding cards survives list redraws and stays independent across sections',()=>{
   const app=src('app.js');
-  const context={document:{createElement:()=>({
+  let stored;
+  const context={localStorage:{getItem:()=>stored,setItem:(_,value)=>{stored=value;}},document:{createElement:()=>({
     setAttribute(name,value){this[name]=value;},
     addEventListener(name,handler){this[name]=handler;},
   })}};
@@ -27,11 +28,14 @@ test('folding cards survives list redraws and stays independent across sections'
   }
   const hunts=render('hunt');
   hunts.cards[0].firstElementChild.button.click();
+  assert.deepEqual([...context.loadFoldedCards()],['hunt-1']);
   assert.equal(render('hunt').cards[0].classList['is-folded'],true);
   assert.equal(render('bank').cards[0].classList['is-folded'],false);
   hunts.all.click();
   assert.equal(hunts.all.textContent,'Expandir todas');
+  assert.deepEqual([...context.loadFoldedCards()],['hunt-1','hunt-2']);
   hunts.all.click();
+  assert.equal(context.loadFoldedCards().size,0);
   assert.ok(hunts.cards.every(card=>card.firstElementChild.button['aria-expanded']==='true'));
 });
 

@@ -11,7 +11,7 @@ test('hunt deletion requires confirmation and clears only the deleted selection'
     request:(url,options)=>requests.push([url,options.method]),
     nf:new Intl.NumberFormat(),state:{page:'hunts'},keyboardHuntId:7,
     huntSelections:new Map([[7,1],[8,1]]),foldedCards:new Set(['hunt-7']),
-    renderHunts:()=>refreshes++,toast:()=>{},
+    renderHunts:()=>refreshes++,toast:()=>{},saveFoldedCards(){},
   });
   vm.runInContext(source.slice(source.indexOf('async function deleteHunt('),source.indexOf('async function renderHunts(')),context);
   const remove=()=>context.deleteHunt({id:7,pokemon:'Lugia',attempts:15,recorded_phases:1},{dataset:{fold:'hunt-7'}},{});
