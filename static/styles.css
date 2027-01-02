@@ -424,6 +424,7 @@ button.dex-status:hover{background:#38583c;border-color:#729457}
 .game-profile-card{border:1px solid var(--border);padding:16px;background:var(--surface);border-radius:10px;min-width:0}
 .game-profile-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .game-profile-head .game-title{font-size:14px;display:flex;align-items:center;gap:4px}
+#bank-table .bank-game-title{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
 .game-profile-list{display:grid;gap:8px;margin-top:12px}
 .game-save-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;background:var(--surface-2);border:1px solid var(--border);border-radius:7px}
 .game-save-row .game-name{font-size:12px;font-weight:650;overflow-wrap:anywhere}

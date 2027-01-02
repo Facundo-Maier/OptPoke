@@ -241,7 +241,20 @@ const gameIcons=new Map(Object.entries({
   Sword:888,Shield:889,'Brilliant Diamond':483,'Shining Pearl':484,
   'Legends: Arceus':493,Scarlet:1007,Violet:1008,'Legends: Z-A':718,
 }));
+// Imported Bank tasks may use Spanish titles instead of catalog names.
+const bankTitles=new Map(Object.entries({
+  Rojo:'Red',Azul:'Blue',Amarillo:'Yellow',Oro:'Gold',Plata:'Silver',Cristal:'Crystal',
+  Rubí:'Ruby',Zafiro:'Sapphire',Esmeralda:'Emerald','Rojo Fuego':'FireRed','Verde Hoja':'LeafGreen',
+  Diamante:'Diamond',Perla:'Pearl',Platino:'Platinum','Oro HeartGold':'HeartGold','Plata SoulSilver':'SoulSilver',
+  Negro:'Black',Blanco:'White','Negro 2':'Black 2','Blanco 2':'White 2',
+  'Rubí Omega':'Omega Ruby','Zafiro Alfa':'Alpha Sapphire',Sol:'Sun',Luna:'Moon',
+  Ultrasol:'Ultra Sun',Ultraluna:'Ultra Moon',Espada:'Sword',Escudo:'Shield',
+  'Diamante Brillante':'Brilliant Diamond','Perla Reluciente':'Shining Pearl',
+  Escarlata:'Scarlet',Púrpura:'Violet',XD:'XD: Gale of Darkness',
+}));
 function gameIcon(game){
+  game=game.replace(/^Pokémon\s+/i,'').trim();
+  game=bankTitles.get(game)||game;
   const id=gameIcons.get(game);
   if(!id)return '';
   return (game==='Colosseum'?[id,197]:[id]).map(n=>{
@@ -471,7 +484,7 @@ async function loadBankTable(){
   const groups=Object.groupBy?Object.groupBy(result.items,x=>x.game):result.items.reduce((a,x)=>((a[x.game]??=[]).push(x),a),{});
   root.innerHTML=Object.entries(groups).map(([game,items])=>{
     const status=result.games.find(x=>x.game===game);
-    return `<div class="panel" data-fold="bank-${html(game)}"><div class="panel-header"><div><h2>${html(game)} <span class="tiny">· ${items.length} tareas</span></h2><div class="tiny">Estado del juego</div></div>
+    return `<div class="panel" data-fold="bank-${html(game)}"><div class="panel-header"><div><h2 class="bank-game-title">${gameIcon(game)}${html(game)} <span class="tiny">· ${items.length} tareas</span></h2><div class="tiny">Estado del juego</div></div>
     <div class="game-checks"><label class="toggle-line"><input class="bank-flag" type="checkbox" data-game="${html(game)}" data-field="started" ${status?.started?'checked':''}> Comenzado</label><label class="toggle-line"><input class="bank-flag" type="checkbox" data-game="${html(game)}" data-field="prepared" ${status?.prepared?'checked':''}> Preparado</label></div></div>
     <div class="table-wrap"><table class="data-table"><thead><tr><th>Pokémon</th><th>Relación con Pokédex</th><th>Notas / método</th><th>Objetivo</th><th>Capturados</th><th>En HOME</th><th></th></tr></thead><tbody>
     ${items.map(t=>`<tr data-bank-id="${t.id}"><td><div class="name-strong">${html(t.pokemon)}</div><div class="row-sub">${html(t.form_name||'Forma base')} · ${t.shiny?'Shiny':'Normal'}${t.ot_origin==='own'?' · Mi OT':t.ot_origin==='other'?' · OT ajeno':' · OT sin indicar'} · ${t.save_name?html(t.save_name):'Sin partida asignada'}</div></td>

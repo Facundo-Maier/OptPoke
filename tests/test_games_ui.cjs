@@ -13,6 +13,9 @@ test('game icons use the local cache, including Suicune for Crystal',()=>{
   const context={};
   vm.runInNewContext(js.slice(js.indexOf('const gameIcons='),js.indexOf('async function renderGames')),context);
   assert.match(context.gameIcon('Crystal'),/245\.png/);
+  assert.equal(context.gameIcon('Pokémon Cristal'),context.gameIcon('Crystal'));
+  assert.equal(context.gameIcon('Esmeralda'),context.gameIcon('Emerald'));
+  assert.match(js,/class="bank-game-title">\$\{gameIcon\(game\)\}/);
   assert.equal(context.gameIcon('Unknown'),'');
   for(const game of vm.runInNewContext('[...gameIcons.keys()]',context)){
     for(const [,file] of context.gameIcon(game).matchAll(/src="([^"]+)"/g)){
