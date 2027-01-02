@@ -719,13 +719,13 @@ async function renderHunts(){
         const scanning=row.chain===40;
         card.querySelector('.big-counter').textContent=scanning?nf.format(row.scans):row.chain+' / 40';
         card.querySelector('[data-total]').textContent=(scanning?'USOS DEL RADAR · CADENA 40':'ENCUENTROS')+' · '+nf.format(hunt.attempts)+' INTENTOS EN TOTAL';
-        odds.textContent=`Selección · ${percent(row.cumulative)} · ${scanning?'Próximo uso':'Próximo encuentro'} ≈ ${percent(row.next_probability)} (4 parches, sin bonus de captura)`;
+        odds.textContent=`Probabilidad acumulada · ${percent(row.cumulative)} · ${scanning?'Próximo uso':'Próximo encuentro'} ≈ ${percent(row.next_probability)} (4 parches, sin bonus de captura)`;
         card.querySelector('[data-action="reset-chain"]').disabled=!row.chain||hunt.status!=='active';
       }else if(hunt.sos_chains){
-        odds.textContent=`Selección · ${percent(row.cumulative)} · Cadena: ${row.chain} · Próximo aliado: ≈ 1/${nf.format(Math.round(1/row.next_probability))} (${row.next_rolls} tiradas)`;
+        odds.textContent=`Probabilidad acumulada · ${percent(row.cumulative)} · Cadena: ${row.chain} · Próximo aliado: ≈ 1/${nf.format(Math.round(1/row.next_probability))} (${row.next_rolls} tiradas)`;
         card.querySelector('[data-action="reset-chain"]').disabled=row.chain===0;
       }else{
-        odds.textContent=`Selección · ${percent(row.cumulative)} · 1 / ${row.probability?nf.format(Math.round(1/row.probability)):'?'}`;
+        odds.textContent=`Probabilidad acumulada · ${percent(row.cumulative)} · 1 / ${row.probability?nf.format(Math.round(1/row.probability)):'?'}`;
       }
     }
     selector.addEventListener('change',showInstance);
